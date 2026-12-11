@@ -9,13 +9,15 @@ import { predictions } from "../schema";
  */
 export async function scoreMatchPredictions(db: Db, matchId: number, result: Scoreline): Promise<number> {
   const actualSign = Math.sign(result.home - result.away);
-  const points = sql<number>`CASE
-    WHEN ${predictions.homeScore} = ${result.home} AND ${predictions.awayScore} = ${result.away}
-      THEN ${PREDICTION_POINTS.exact}
-    WHEN sign((${predictions.homeScore} - ${predictions.awayScore})::numeric)::int = ${actualSign}
-      THEN ${PREDICTION_POINTS.outcome}
-    ELSE ${PREDICTION_POINTS.miss}
-  END`;
+  // postgres-js (prepare: false) envoie les paramètres sans type : sans cast explicite,
+  // Postgres les lit comme du texte et refuse « smallint = text ».
+  const points = sql<number>`(CASE
+    WHEN ${predictions.homeScore} = ${result.home}::smallint AND ${predictions.awayScore} = ${result.away}::smallint
+      THEN ${PREDICTION_POINTS.exact}::smallint
+    WHEN sign((${predictions.homeScore} - ${predictions.awayScore})::numeric)::int = ${actualSign}::int
+      THEN ${PREDICTION_POINTS.outcome}::smallint
+    ELSE ${PREDICTION_POINTS.miss}::smallint
+  END)`;
 
   const updated = await db
     .update(predictions)

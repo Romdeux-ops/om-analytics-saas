@@ -22,6 +22,7 @@
     "model:backtest": "bun run --cwd packages/match-model backtest",
     "model:fit": "bun run --cwd packages/football-sync model:fit",
     "model:prospective": "bun run --cwd packages/football-sync model:prospective",
-    "model:check-log": "bun run --cwd packages/football-sync model:check-log"
+    "model:check-log": "bun run --cwd packages/football-sync model:check-log",
+    "predictions:check-scoring": "bun run --cwd packages/football-sync predictions:check-scoring"
   }
 }
