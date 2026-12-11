@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { signOutAction } from "@/src/app/actions/auth";
 import { createClient } from "@/src/lib/supabase/client";
 import { AuthModal } from "@/src/components/auth/AuthModal";
+import { useStadiumEntrance } from "@/src/components/entrance/StadiumEntrance";
 import type { ProfileView } from "@/src/lib/fan-zone/types";
 
 type AuthIntent = "login" | "signup";
@@ -49,6 +50,7 @@ export function AuthProvider({
   initialProfile = null,
 }: AuthProviderProps) {
   const router = useRouter();
+  const { enterStadium } = useStadiumEntrance();
   const supabase = useMemo(() => createClient(), []);
   const seeded = resolvedOnServer || initialUser !== null;
 
@@ -163,9 +165,9 @@ export function AuthProvider({
     if (authUser) {
       setUser(authUser);
       await fetchProfile(authUser);
-      if (window.location.pathname === "/welcome") router.push("/");
+      if (window.location.pathname === "/welcome") enterStadium(() => router.push("/"));
     }
-  }, [router, supabase, fetchProfile]);
+  }, [router, supabase, fetchProfile, enterStadium]);
 
   const signOut = useCallback(async () => {
     await signOutAction();
