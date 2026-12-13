@@ -16,10 +16,10 @@ import {
 } from "@om/db";
 import { buildAutoNews, type CompetitionData } from "./auto-news";
 import { europaZone, fetchEspnFixtures, fetchEspnStandings } from "./espn";
-import { fetchLigue1 } from "./football-data";
+import { fetchLigue1, fetchLigue1Coaches } from "./football-data";
 import { fetchPressArticles } from "./news";
 import { PredictionLogError, refreshSimulationModel } from "./simulation-model";
-import { scorePredictionsFromSnapshots, syncPlayedMatchesFromSnapshots } from "./sync-matches";
+import { scorePredictionsFromSnapshots, syncClubCoaches, syncPlayedMatchesFromSnapshots } from "./sync-matches";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Fenêtre de comparaison pour écarter une info déjà publiée par une autre source. */
@@ -207,12 +207,21 @@ async function main() {
     }
   }
 
-  // Modèle de prédiction : régénéré dès que de nouveaux résultats de Ligue 1 sont connus.
-  // Un échec de régénération (API indisponible) ne fait pas échouer la synchro du calendrier : le site
-  // retombe sur les derniers paramètres connus. En revanche un journal prospectif incomplet est une
-  // erreur : une prédiction non consignée avant le coup d'envoi est perdue pour de bon.
   const modelToken = process.env.FOOTBALL_DATA_TOKEN;
   if (modelToken) {
+    // Entraîneurs : un échec laisse les noms connus en place et n'interrompt pas la synchro.
+    try {
+      const coaches = await fetchLigue1Coaches(modelToken, seasonYear);
+      if (db) written += await syncClubCoaches(db, coaches);
+      else console.log("✓ entraîneurs :", Object.fromEntries(coaches));
+    } catch (error) {
+      console.warn("⚠ entraîneurs non mis à jour :", error);
+    }
+
+    // Modèle de prédiction : régénéré dès que de nouveaux résultats de Ligue 1 sont connus.
+    // Un échec de régénération (API indisponible) ne fait pas échouer la synchro du calendrier : le site
+    // retombe sur les derniers paramètres connus. En revanche un journal prospectif incomplet est une
+    // erreur : une prédiction non consignée avant le coup d'envoi est perdue pour de bon.
     try {
       if (await refreshSimulationModel(db, modelToken, seasonYear)) written++;
     } catch (error) {

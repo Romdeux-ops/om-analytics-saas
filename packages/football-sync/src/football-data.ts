@@ -108,6 +108,18 @@ export async function fetchLigue1(
   return { fixtures, standings: rows };
 }
 
+/**
+ * Entraîneurs actuels des 18 clubs, par nom canonique. `null` : l'API ne connaît pas
+ * l'entraîneur du club (poste vacant ou fiche incomplète).
+ */
+export async function fetchLigue1Coaches(token: string, seasonYear: number): Promise<Map<string, string | null>> {
+  const { teams } = await request<{ teams: (FdTeam & { coach?: { name?: string | null } | null })[] }>(
+    `/competitions/${LIGUE1_CODE}/teams?season=${seasonYear}`,
+    token,
+  );
+  return new Map(teams.map((t) => [teamName(t), t.coach?.name?.trim() || null]));
+}
+
 export interface Ligue1SeasonMatch {
   /** Identifiant football-data.org, stable d'une synchro à l'autre. */
   id: number;

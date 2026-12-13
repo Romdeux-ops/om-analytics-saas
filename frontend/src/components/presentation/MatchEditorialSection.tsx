@@ -8,57 +8,63 @@ import { SectionHeading } from "@/src/components/ui/SectionHeading";
 
 interface MatchEditorialSectionProps {
   editorial: MatchEditorialPreview;
-  matchId?: number;
+  homeTeamName: string;
+  awayTeamName: string;
+  homeCoach: string | null;
+  awayCoach: string | null;
+  matchId: number;
   isAdmin?: boolean;
-  onEditorialUpdated?: (updated: MatchEditorialPreview) => void;
 }
+
+const dayFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
 
 /** L'avant-match mis en page comme un article de journal. */
 export const MatchEditorialSection = memo(function MatchEditorialSection({
   editorial,
+  homeTeamName,
+  awayTeamName,
+  homeCoach,
+  awayCoach,
   matchId,
   isAdmin = false,
-  onEditorialUpdated,
 }: MatchEditorialSectionProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const { tendency } = editorial;
+  const isCustomized = Object.keys(editorial.overrides).length > 0;
+  const players = [editorial.keyPlayer, editorial.opponentKeyPlayer].filter((p) => p !== null);
 
   return (
     <section>
       <SectionHeading
         index="03"
-        title={editorial.isFromPress ? "L'avant-match" : "L'analyse"}
-        subtitle={
-          editorial.isFromPress
-            ? `Dépêche relayée depuis ${editorial.pressSource} · Couverture officielle`
-            : "Analyse pré-match générée par IA · statistiques et tactique"
-        }
+        title="L'avant-match"
+        subtitle="Analyse calculée sur les matchs joués cette saison"
         action={
           <span className="flex flex-wrap items-center justify-end gap-2">
-            {editorial.isCustomized && <span className="bg-accent px-2 py-1 text-on-accent">Édité par le staff</span>}
-            {isAdmin && matchId && (
+            {isCustomized && <span className="bg-accent px-2 py-1 text-on-accent">Édité par le staff</span>}
+            {isAdmin && (
               <button
                 type="button"
                 onClick={() => setEditorOpen(true)}
                 className="pressable border border-ink px-2 py-1 hover:bg-ink hover:text-paper"
               >
-                Réécrire les textes IA
+                Modifier les textes
               </button>
             )}
-            <span className="border border-ink px-2 py-1">{editorial.sourceBadge}</span>
           </span>
         }
       />
 
-      {isAdmin && matchId && (
+      {isAdmin && editorOpen && (
         <MatchEditorialEditorModal
-          open={editorOpen}
+          open
           onClose={() => setEditorOpen(false)}
           matchId={matchId}
-          initialEditorial={editorial}
-          onSaved={(updated) => {
-            onEditorialUpdated?.(updated);
-          }}
+          editorial={editorial}
+          homeTeamName={homeTeamName}
+          awayTeamName={awayTeamName}
+          homeCoach={homeCoach}
+          awayCoach={awayCoach}
         />
       )}
 
@@ -66,8 +72,8 @@ export const MatchEditorialSection = memo(function MatchEditorialSection({
         {/* Article */}
         <article className="lg:col-span-8">
           <p className="label text-ink/60">
-            {editorial.isFromPress ? `Avant-match · ${editorial.pressSource}` : "Analyse IA · OM Analytics"} ·{" "}
-            {editorial.readTimeMinutes} min de lecture · Publié le {editorial.publishedDateFormatted}
+            {editorial.readTimeMinutes} min de lecture
+            {editorial.dataThrough && ` · Données arrêtées au ${dayFormat.format(new Date(editorial.dataThrough))}`}
           </p>
           <h2 className="editorial mt-3 text-4xl normal-case leading-[1.02] text-ink md:text-6xl">
             {editorial.headline}
@@ -89,29 +95,17 @@ export const MatchEditorialSection = memo(function MatchEditorialSection({
             ))}
           </div>
 
-          {editorial.isFromPress && editorial.pressUrl ? (
-            <a
-              href={editorial.pressUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group mt-6 flex items-center justify-between gap-4 border-y border-ink py-4 invert-hover"
-            >
-              <span>
-                <span className="label block opacity-60">Source de la dépêche : {editorial.pressSource}</span>
-                <span className="display mt-1 block text-2xl">Lire l&apos;article complet</span>
-              </span>
-              <span className="arrow display text-4xl">↗</span>
-            </a>
-          ) : (
+          {!editorial.overrides.paragraphs && (
             <p className="mt-6 border-l-[6px] border-ink pl-4 text-xs leading-relaxed text-ink/70">
-              <span className="label mb-1 block text-ink">Généré par intelligence artificielle</span>
-              {editorial.disclaimer ||
-                "Ce texte a été généré automatiquement par l'IA à partir des statistiques de la saison (classement officiel, forme des 5 derniers matchs et compositions probables)."}
+              <span className="label mb-1 block text-ink">D&apos;où viennent ces chiffres</span>
+              Texte généré automatiquement à partir des résultats, des buteurs et des statistiques de chaque match de la
+              saison, ainsi que des confrontations en Ligue 1 depuis 2014.
             </p>
           )}
 
+          {editorial.tacticalKeys.length > 0 && (
           <div className="mt-10 border-t-[6px] border-ink pt-3">
-            <p className="label text-ink/60">Les 3 clés tactiques de la rencontre</p>
+            <p className="label text-ink/60">Les clés de la rencontre</p>
             <ol className="mt-4 grid gap-6 md:grid-cols-3">
               {editorial.tacticalKeys.map((key, i) => (
                 <li key={i} className="border-t border-ink pt-3">
@@ -122,19 +116,27 @@ export const MatchEditorialSection = memo(function MatchEditorialSection({
               ))}
             </ol>
           </div>
+          )}
         </article>
 
         {/* Encadrés */}
         <aside className="space-y-8 lg:col-span-4 lg:border-l lg:border-ink lg:pl-8">
-          <div className="ink-block p-5">
-            <p className="label text-paper/60">Le joueur à suivre</p>
-            <p className="display mt-2 text-5xl">{editorial.keyPlayer.name}</p>
-            <p className="label mt-1 text-accent-inverse">{editorial.keyPlayer.team}</p>
-            <p className="editorial mt-4 text-lg leading-snug text-paper/80">{editorial.keyPlayer.description}</p>
-          </div>
+          {players.length > 0 && (
+            <div className="ink-block p-5">
+              <p className="label text-paper/60">{players.length > 1 ? "Les joueurs à suivre" : "Le joueur à suivre"}</p>
+              {players.map((player, i) => (
+                <div key={player.name} className={i > 0 ? "mt-6 border-t border-paper/25 pt-5" : "mt-2"}>
+                  <p className="display text-5xl">{player.name}</p>
+                  <p className="label mt-1 text-accent-inverse">{player.team}</p>
+                  <p className="editorial mt-3 text-lg leading-snug text-paper/80">{player.description}</p>
+                </div>
+              ))}
+            </div>
+          )}
 
+          {tendency && (
           <div>
-            <p className="label text-ink/60">Tendance IA · 1 N 2</p>
+            <p className="label text-ink/60">Notre modèle · 1 N 2</p>
             <div className="mt-3 flex h-14 w-full border border-ink" aria-hidden="true">
               <div style={{ width: `${tendency.homeWinPct}%` }} className="bg-ink" />
               <div
@@ -159,6 +161,7 @@ export const MatchEditorialSection = memo(function MatchEditorialSection({
             </dl>
             <p className="editorial mt-3 text-lg leading-snug text-ink/75">{tendency.predictionText}</p>
           </div>
+          )}
 
           {editorial.pressArticles.length > 0 && (
             <div className="border-t-[6px] border-ink pt-3">

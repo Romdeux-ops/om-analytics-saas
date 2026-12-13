@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import { LineupPitch, SubstitutesBench } from "@/src/components/simulation/LineupPitch";
 import { UnavailablePlayersSection } from "@/src/components/simulation/UnavailablePlayersSection";
@@ -38,6 +39,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   isAdmin = false,
   onLineupsChange,
 }: ProbableLineupsSectionProps) {
+  const router = useRouter();
   const homeShort = shortTeamName(homeTeamName);
   const awayShort = shortTeamName(awayTeamName);
 
@@ -271,6 +273,8 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
       setIsDirty(false);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3500);
+      // L'avant-match tient compte des absents : on recharge ses textes.
+      router.refresh();
     }
   }
 
