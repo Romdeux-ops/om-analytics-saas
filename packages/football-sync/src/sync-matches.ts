@@ -1,4 +1,5 @@
 import { createDb, clubs, matches, eq, and, scoreMatchPredictions, type Db } from "@om/db";
+import { resolveCoach } from "./coaches";
 import { canonicalTeamName } from "./teams";
 
 export const CLUB_PROFILES: Record<
@@ -177,7 +178,7 @@ export async function syncMatchesToDatabase(): Promise<{ clubsCount: number; mat
 const MIN_KNOWN_COACHES = 10;
 
 /**
- * Met à jour `clubs.coach` depuis l'API. Un club que l'API ne renseigne pas passe à null :
+ * Met à jour `clubs.coach` depuis l'API, corrigée par `COACH_CORRECTIONS`. Un club sans nom connu passe à null :
  * mieux vaut un nom manquant, que le staff peut saisir sur la page du match, qu'un nom périmé.
  */
 export async function syncClubCoaches(db: Db, coaches: ReadonlyMap<string, string | null>): Promise<number> {
@@ -187,7 +188,8 @@ export async function syncClubCoaches(db: Db, coaches: ReadonlyMap<string, strin
   const existing = await db.select({ id: clubs.id, name: clubs.name, coach: clubs.coach }).from(clubs);
   let updated = 0;
   for (const club of existing) {
-    const coach = coaches.get(canonicalTeamName(club.name)) ?? null;
+    const team = canonicalTeamName(club.name);
+    const coach = resolveCoach(team, coaches.get(team) ?? null);
     if (coach === club.coach) continue;
     await db.update(clubs).set({ coach, updatedAt: new Date() }).where(eq(clubs.id, club.id));
     console.log(`✓ entraîneur ${club.name} : ${club.coach ?? "—"} → ${coach ?? "—"}`);
