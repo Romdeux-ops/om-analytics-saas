@@ -1,37 +1,38 @@
 import { createDb, clubs, matches, eq, and, scoreMatchPredictions, type Db } from "@om/db";
+import { resolveCoach } from "./coaches";
 import { canonicalTeamName } from "./teams";
 
 export const CLUB_PROFILES: Record<
   string,
-  { name: string; reputation: number; coach?: string }
+  { name: string; reputation: number }
 > = {
-  Marseille: { name: "Olympique de Marseille", reputation: 85, coach: "Bruno Genesio" },
-  "Paris-SG": { name: "Paris Saint-Germain", reputation: 90, coach: "Luis Enrique" },
-  Monaco: { name: "AS Monaco", reputation: 82, coach: "Adi Hütter" },
-  Lyon: { name: "Olympique Lyonnais", reputation: 81, coach: "Pierre Sage" },
-  Lille: { name: "LOSC Lille", reputation: 80, coach: "Bruno Génésio" },
-  Lens: { name: "RC Lens", reputation: 78, coach: "Will Still" },
-  Nice: { name: "OGC Nice", reputation: 78, coach: "Franck Haise" },
-  Rennes: { name: "Stade Rennais", reputation: 77, coach: "Julien Stéphan" },
-  Brest: { name: "Stade Brestois", reputation: 76, coach: "Éric Roy" },
-  Strasbourg: { name: "RC Strasbourg", reputation: 74, coach: "Liam Rosenior" },
-  Toulouse: { name: "Toulouse FC", reputation: 73, coach: "Carles Martinez Novell" },
-  Auxerre: { name: "AJ Auxerre", reputation: 72, coach: "Christophe Pélissier" },
-  Troyes: { name: "ESTAC Troyes", reputation: 71, coach: "Stéphane Dumont" },
-  Angers: { name: "Angers SCO", reputation: 71, coach: "Alexandre Dujeux" },
-  "Le Havre": { name: "Le Havre AC", reputation: 71, coach: "Didier Digard" },
-  Lorient: { name: "FC Lorient", reputation: 71, coach: "Olivier Pantaloni" },
-  "Paris FC": { name: "Paris FC", reputation: 72, coach: "Stéphane Gilli" },
-  "Le Mans": { name: "Le Mans FC", reputation: 68, coach: "Patrick Videira" },
+  Marseille: { name: "Olympique de Marseille", reputation: 85 },
+  "Paris-SG": { name: "Paris Saint-Germain", reputation: 90 },
+  Monaco: { name: "AS Monaco", reputation: 82 },
+  Lyon: { name: "Olympique Lyonnais", reputation: 81 },
+  Lille: { name: "LOSC Lille", reputation: 80 },
+  Lens: { name: "RC Lens", reputation: 78 },
+  Nice: { name: "OGC Nice", reputation: 78 },
+  Rennes: { name: "Stade Rennais", reputation: 77 },
+  Brest: { name: "Stade Brestois", reputation: 76 },
+  Strasbourg: { name: "RC Strasbourg", reputation: 74 },
+  Toulouse: { name: "Toulouse FC", reputation: 73 },
+  Auxerre: { name: "AJ Auxerre", reputation: 72 },
+  Troyes: { name: "ESTAC Troyes", reputation: 71 },
+  Angers: { name: "Angers SCO", reputation: 71 },
+  "Le Havre": { name: "Le Havre AC", reputation: 71 },
+  Lorient: { name: "FC Lorient", reputation: 71 },
+  "Paris FC": { name: "Paris FC", reputation: 72 },
+  "Le Mans": { name: "Le Mans FC", reputation: 68 },
   // Europa League
-  Leverkusen: { name: "Bayer Leverkusen", reputation: 86, coach: "Xabi Alonso" },
-  Olympiacos: { name: "Olympiacos FC", reputation: 77, coach: "José Luis Mendilibar" },
-  "Beşiktaş": { name: "Beşiktaş JK", reputation: 76, coach: "Giovanni van Bronckhorst" },
-  Celtic: { name: "Celtic FC", reputation: 76, coach: "Brendan Rodgers" },
-  Celta: { name: "Celta de Vigo", reputation: 76, coach: "Claudio Giráldez" },
-  Anderlecht: { name: "RSC Anderlecht", reputation: 75, coach: "David Hubert" },
-  "Sturm Graz": { name: "SK Sturm Graz", reputation: 73, coach: "Christian Ilzer" },
-  "Levski Sofia": { name: "PFC Levski Sofia", reputation: 70, coach: "Stanislav Genchev" },
+  Leverkusen: { name: "Bayer Leverkusen", reputation: 86 },
+  Olympiacos: { name: "Olympiacos FC", reputation: 77 },
+  "Beşiktaş": { name: "Beşiktaş JK", reputation: 76 },
+  Celtic: { name: "Celtic FC", reputation: 76 },
+  Celta: { name: "Celta de Vigo", reputation: 76 },
+  Anderlecht: { name: "RSC Anderlecht", reputation: 75 },
+  "Sturm Graz": { name: "SK Sturm Graz", reputation: 73 },
+  "Levski Sofia": { name: "PFC Levski Sofia", reputation: 70 },
 };
 
 export const FIXTURES = [
@@ -100,7 +101,6 @@ export async function syncMatchesToDatabase(): Promise<{ clubsCount: number; mat
         .values({
           name: profile.name,
           reputation: profile.reputation,
-          coach: profile.coach ?? null,
           budgetTransfert: 10000000,
           masseSalarialeActuelle: 30000000,
           plafondSalarialDncg: 50000000,
@@ -113,7 +113,6 @@ export async function syncMatchesToDatabase(): Promise<{ clubsCount: number; mat
         .update(clubs)
         .set({
           reputation: profile.reputation,
-          coach: profile.coach ?? undefined,
         })
         .where(eq(clubs.id, clubId));
     }
@@ -173,6 +172,30 @@ export async function syncMatchesToDatabase(): Promise<{ clubsCount: number; mat
     clubsCount: clubIdMap.size,
     matchesCount: allMatches.length,
   };
+}
+
+/** En dessous, la réponse de l'API est jugée incomplète et on ne touche à rien. */
+const MIN_KNOWN_COACHES = 10;
+
+/**
+ * Met à jour `clubs.coach` depuis l'API, corrigée par `COACH_CORRECTIONS`. Un club sans nom connu passe à null :
+ * mieux vaut un nom manquant, que le staff peut saisir sur la page du match, qu'un nom périmé.
+ */
+export async function syncClubCoaches(db: Db, coaches: ReadonlyMap<string, string | null>): Promise<number> {
+  const known = [...coaches.values()].filter(Boolean).length;
+  if (known < MIN_KNOWN_COACHES) throw new Error(`seulement ${known} entraîneurs renvoyés, données conservées`);
+
+  const existing = await db.select({ id: clubs.id, name: clubs.name, coach: clubs.coach }).from(clubs);
+  let updated = 0;
+  for (const club of existing) {
+    const team = canonicalTeamName(club.name);
+    const coach = resolveCoach(team, coaches.get(team) ?? null);
+    if (coach === club.coach) continue;
+    await db.update(clubs).set({ coach, updatedAt: new Date() }).where(eq(clubs.id, club.id));
+    console.log(`✓ entraîneur ${club.name} : ${club.coach ?? "—"} → ${coach ?? "—"}`);
+    updated++;
+  }
+  return updated;
 }
 
 /**

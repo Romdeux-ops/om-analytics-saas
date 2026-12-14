@@ -5,7 +5,6 @@ import Link from "next/link";
 import { currentSeasonYear, formatSeason } from "@om/db/season";
 import type { MatchPresentationData } from "@/src/lib/data/match-presentation";
 import type { MatchLineups } from "@/src/lib/types/lineup";
-import type { MatchEditorialPreview } from "@/src/lib/data/match-preview";
 import { MatchHeroBanner } from "@/src/components/presentation/MatchHeroBanner";
 import { TeamFormSection } from "@/src/components/presentation/TeamFormSection";
 import { StandingsComparisonSection } from "@/src/components/presentation/StandingsComparisonSection";
@@ -31,9 +30,8 @@ interface MatchPresentationViewProps {
 export function MatchPresentationView({ data, community, initialTab = "presentation" }: MatchPresentationViewProps) {
   const { isAdmin } = useAuth();
 
-  // État local réactif pour les compositions et les textes éditoriaux
+  // État local réactif pour les compositions
   const [lineups, setLineups] = useState<MatchLineups | null>(data.lineups);
-  const [editorial, setEditorial] = useState<MatchEditorialPreview>(data.editorialPreview);
 
   const notesAvailable = community !== undefined && community.ratings.window !== "upcoming";
   const [activeTab, setActiveTab] = useState<MatchViewTab>(() => {
@@ -172,12 +170,15 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
             competition={data.competition}
           />
 
-          {/* 4. Article de présentation / Scraping presse & Analyse (avec réécriture IA si admin) */}
+          {/* 4. Avant-match calculé sur les données de la saison (textes modifiables si admin) */}
           <MatchEditorialSection
-            editorial={editorial}
+            editorial={data.editorialPreview}
+            homeTeamName={data.match.home_team_name}
+            awayTeamName={data.match.away_team_name}
+            homeCoach={data.homeCoach.name}
+            awayCoach={data.awayCoach.name}
             matchId={data.match.id}
             isAdmin={isAdmin}
-            onEditorialUpdated={(upd) => setEditorial(upd)}
           />
 
           {/* 5. Le Duel des Entraîneurs / Coachs */}

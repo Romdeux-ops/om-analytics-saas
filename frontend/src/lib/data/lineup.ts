@@ -442,6 +442,22 @@ export function buildProbableLineup(
   };
 }
 
+/** Schémas relevés sur les feuilles de match, ramenés aux dispositifs que le terrain sait dessiner. */
+const FORMATION_EQUIVALENTS: Record<string, Formation> = {
+  "3-4-2-1": "3-4-3",
+  "3-4-1-2": "3-5-2",
+  "4-1-4-1": "4-3-3",
+  "4-4-1-1": "4-4-2",
+  "4-3-1-2": "4-4-2",
+};
+
+/** Recompose le onze probable dans le schéma habituel de l'équipe, s'il est connu. */
+export function withUsualFormation(lineup: ProbableLineup, observed: string | null | undefined): ProbableLineup {
+  if (!observed || !lineup.allSquadPlayers) return lineup;
+  const formation = observed in FORMATION_SLOTS ? (observed as Formation) : FORMATION_EQUIVALENTS[observed];
+  return !formation || formation === lineup.formation ? lineup : buildProbableLineup(lineup.allSquadPlayers, formation);
+}
+
 // ---------------------------------------------------------------------------
 // Public API (server-side, cached)
 // ---------------------------------------------------------------------------

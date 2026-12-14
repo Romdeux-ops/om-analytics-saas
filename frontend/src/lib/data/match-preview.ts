@@ -1,48 +1,61 @@
 import { unstable_cache } from "next/cache";
-import { shortTeamName } from "@/src/lib/ui/teams";
-import type { StandingRow } from "@/src/lib/types/standing";
-import type { TeamFormData } from "@/src/lib/data/team-form";
-import type { CoachProfile } from "@/src/lib/data/coaches";
 import { getArticleImage } from "@/src/lib/data/article-image";
+import type { MatchKey } from "@/src/lib/preview/insights";
+import type { ComposedPreview, KeyPlayer, Tendency } from "@/src/lib/preview/compose";
 
 export interface ScrapedPressArticle {
   title: string;
   source: string;
   url: string;
   publishedAt?: string;
-  snippet?: string;
   imageUrl?: string;
 }
 
-export interface MatchEditorialPreview {
-  isFromPress: boolean;
-  pressSource?: string;
-  pressUrl?: string;
-  disclaimer?: string;
-  headline: string;
-  subheadline: string;
-  sourceBadge: string;
+/** Champs que le staff peut réécrire. Tout le reste est recalculé à chaque affichage. */
+export interface EditorialOverrides {
+  headline?: string;
+  subheadline?: string;
+  paragraphs?: string[];
+  tacticalKeys?: MatchKey[];
+  keyPlayer?: KeyPlayer | null;
+  opponentKeyPlayer?: KeyPlayer | null;
+  tendency?: Tendency | null;
+  homeCoach?: string;
+  awayCoach?: string;
+}
+
+export const OVERRIDABLE_FIELDS = [
+  "headline",
+  "subheadline",
+  "paragraphs",
+  "tacticalKeys",
+  "keyPlayer",
+  "opponentKeyPlayer",
+  "tendency",
+  "homeCoach",
+  "awayCoach",
+] as const satisfies readonly (keyof EditorialOverrides)[];
+
+export interface MatchEditorialPreview extends ComposedPreview {
   readTimeMinutes: number;
-  publishedDateFormatted: string;
-  paragraphs: string[];
-  tacticalKeys: {
-    title: string;
-    description: string;
-  }[];
-  keyPlayer: {
-    name: string;
-    team: string;
-    description: string;
-  };
-  tendency: {
-    homeWinPct: number;
-    drawPct: number;
-    awayWinPct: number;
-    predictionText: string;
-  };
+  /** Date du dernier match pris en compte dans les chiffres. */
+  dataThrough: string | null;
   pressArticles: ScrapedPressArticle[];
-  isCustomized?: boolean;
-  customizedAt?: string;
+  /** Ce que le staff a réécrit pour ce match. */
+  overrides: EditorialOverrides;
+}
+
+/** Ne garde que les champs réécrits connus (d'anciens enregistrements contiennent tout l'article). */
+export function readOverrides(stored: Record<string, unknown> | null | undefined): EditorialOverrides {
+  if (!stored) return {};
+  return Object.fromEntries(
+    OVERRIDABLE_FIELDS.filter((key) => stored[key] !== undefined).map((key) => [key, stored[key]]),
+  ) as EditorialOverrides;
+}
+
+export function readTimeOf(paragraphs: readonly string[]): number {
+  const words = paragraphs.join(" ").split(/\s+/).length;
+  return Math.max(1, Math.round(words / 200));
 }
 
 function parseRssItems(xml: string): Array<{
@@ -102,253 +115,68 @@ function parseRssItems(xml: string): Array<{
   return items;
 }
 
+const PRESS_MAX_AGE_MS = 21 * 24 * 3600 * 1000;
+const PRESS_LIMIT = 6;
+/** Liens de streaming, paris et codes promo : jamais dans la revue de presse. */
+const PRESS_EXCLUDED = /streaming|gratuit|code promo|\bcotes?\b|bookmaker|paris sportifs/i;
+
 /**
- * Recherche des articles de presse en ligne (Google News, La Provence, Foot Mercato, L'Équipe)
- * ciblant précisément la rencontre entre les deux clubs.
+ * Revue de presse de l'affiche : articles récents qui citent l'adversaire d'abord,
+ * puis l'actualité de l'OM si la première liste est courte.
  */
-async function searchPressArticlesForFixture(
-  homeTeam: string,
-  awayTeam: string,
-): Promise<{
-  bestArticle: ScrapedPressArticle | null;
-  otherArticles: ScrapedPressArticle[];
-}> {
-  const opponent = homeTeam === "Marseille" ? awayTeam : homeTeam;
-  const oppClean = opponent.replace(/^(ESTAC|RC|FC|AS|OGC|LOSC|Toulouse|Montpellier)\s+/i, "").trim();
+export async function getMatchPress(opponent: string): Promise<ScrapedPressArticle[]> {
+  return unstable_cache(
+    async () => {
+      const query = encodeURIComponent(`("Marseille" OR "OM") "${opponent}" football`);
+      const feeds = [
+        `https://news.google.com/rss/search?q=${query}&hl=fr&gl=FR&ceid=FR:fr`,
+        "https://www.footmercato.net/flux-rss",
+        "https://www.laprovence.com/rss/om.xml",
+      ];
+      const lists = await Promise.all(
+        feeds.map(async (url) => {
+          try {
+            const res = await fetch(url, {
+              headers: { "User-Agent": "Mozilla/5.0", Accept: "application/rss+xml" },
+              cache: "no-store",
+              signal: AbortSignal.timeout(8000),
+            });
+            return res.ok ? parseRssItems(await res.text()) : [];
+          } catch (err) {
+            console.warn(`[match-preview] Erreur sur le flux ${url}:`, err);
+            return [];
+          }
+        }),
+      );
 
-  const query = encodeURIComponent(`("Marseille" OR "OM") "${oppClean}" Ligue 1`);
-  const feeds = [
-    `https://news.google.com/rss/search?q=${query}&hl=fr&gl=FR&ceid=FR:fr`,
-    `https://www.footmercato.net/flux-rss`,
-    `https://www.laprovence.com/rss/om.xml`,
-  ];
+      const seen = new Set<string>();
+      const recent = lists
+        .flat()
+        .filter((item) => {
+          if (PRESS_EXCLUDED.test(item.title)) return false;
+          const key = item.title.toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          const published = item.pubDate ? Date.parse(item.pubDate) : NaN;
+          return Number.isNaN(published) || Date.now() - published < PRESS_MAX_AGE_MS;
+        })
+        .sort((a, b) => (Date.parse(b.pubDate ?? "") || 0) - (Date.parse(a.pubDate ?? "") || 0));
+      const aboutOm = /\bOM\b|marseille/i;
+      const aboutOpponent = (title: string) => title.toLowerCase().includes(opponent.toLowerCase());
+      const fixture = recent.filter((i) => aboutOpponent(i.title) && aboutOm.test(i.title));
+      const others = recent.filter((i) => !fixture.includes(i) && aboutOm.test(i.title));
 
-  let bestArticle: ScrapedPressArticle | null = null;
-  const otherArticles: ScrapedPressArticle[] = [];
-  const seenUrls = new Set<string>();
-
-  const oppRegex = new RegExp(oppClean, "i");
-  const previewRegex = /avant[\s-]?match|face à|duel|choc|compo|onze|enjeux|diffus|chaine|recoit|deplacement|genesio|journee/i;
-
-  for (const feedUrl of feeds) {
-    try {
-      const res = await fetch(feedUrl, {
-        headers: { "User-Agent": "Mozilla/5.0", Accept: "application/rss+xml" },
-        next: { revalidate: 1800 },
-      });
-      if (!res.ok) continue;
-
-      const xml = await res.text();
-      const items = parseRssItems(xml);
-
-      for (const item of items) {
-        if (seenUrls.has(item.link)) continue;
-        seenUrls.add(item.link);
-
-        const articleObj: ScrapedPressArticle = {
+      return Promise.all(
+        [...fixture, ...others].slice(0, PRESS_LIMIT).map(async (item) => ({
           title: item.title,
           source: item.source,
           url: item.link,
-          snippet: item.description,
           publishedAt: item.pubDate,
-        };
-
-        // Est-ce un article d'avant-match ciblant cette affiche précise ?
-        const matchesFixture = oppRegex.test(item.title) || oppRegex.test(item.description);
-        const isPreviewTopic = previewRegex.test(item.title) || previewRegex.test(item.description);
-
-        if (!bestArticle && matchesFixture && isPreviewTopic) {
-          bestArticle = articleObj;
-        } else if (matchesFixture || /om|marseille|genesio/i.test(item.title)) {
-          if (otherArticles.length < 6) {
-            otherArticles.push(articleObj);
-          }
-        }
-      }
-
-      if (bestArticle && otherArticles.length >= 4) break;
-    } catch (err) {
-      console.warn(`[match-preview] Erreur sur le flux ${feedUrl}:`, err);
-    }
-  }
-
-  const withImages = await Promise.all(
-    otherArticles.map(async (article) => ({
-      ...article,
-      imageUrl: (await getArticleImage(article.url)) ?? undefined,
-    })),
-  );
-
-  return { bestArticle, otherArticles: withImages };
-}
-
-/**
- * Construit la présentation d'avant-match :
- * - Si un article de presse officiel est trouvé pour la rencontre, utilise son contenu avec attribution et lien vers l'article complet.
- * - Sinon, génère une présentation IA explicite basée sur les données réelles (sans mentionner mensongèrement un journal).
- */
-export async function getMatchPreview(params: {
-  homeTeam: string;
-  awayTeam: string;
-  homeStanding?: StandingRow;
-  awayStanding?: StandingRow;
-  homeForm: TeamFormData;
-  awayForm: TeamFormData;
-  homeCoach: CoachProfile;
-  awayCoach: CoachProfile;
-  matchDate: Date;
-  matchday?: number;
-  competition?: "ligue1" | "europa" | "coupe";
-}): Promise<MatchEditorialPreview> {
-  const {
-    homeTeam,
-    awayTeam,
-    homeStanding,
-    awayStanding,
-    homeForm,
-    awayForm,
-    homeCoach,
-    awayCoach,
-    matchDate,
-    matchday = 6,
-    competition = "ligue1",
-  } = params;
-
-  const homeShort = shortTeamName(homeTeam);
-  const awayShort = shortTeamName(awayTeam);
-  const isEuropa = competition === "europa";
-  const compLabel = isEuropa ? "Europa League" : "Ligue 1";
-  const cacheKey = `preview-v5-${homeShort}-${awayShort}-${competition}-${matchDate.toISOString().slice(0, 10)}`;
-
-  return unstable_cache(
-    async () => {
-      // 1. Recherche d'un article de presse réel d'avant-match
-      const { bestArticle, otherArticles } = await searchPressArticlesForFixture(homeTeam, awayTeam);
-
-      const homeRankStr = homeStanding ? `${homeStanding.rank}e (${homeStanding.points} pts)` : "milieu de tableau";
-      const awayRankStr = awayStanding ? `${awayStanding.rank}e (${awayStanding.points} pts)` : "milieu de tableau";
-
-      let isFromPress = false;
-      let pressSource: string | undefined;
-      let pressUrl: string | undefined;
-      let disclaimer: string | undefined;
-      let headline = "";
-      let subheadline = "";
-      let sourceBadge = "";
-      let paragraphs: string[] = [];
-
-      if (bestArticle) {
-        // CAS A : Article de presse authentique trouvé
-        isFromPress = true;
-        pressSource = bestArticle.source;
-        pressUrl = bestArticle.url;
-        headline = bestArticle.title;
-        subheadline = isEuropa
-          ? `Dépêche et analyse d'avant-match publiées par ${bestArticle.source} pour la ${matchday}e journée de la phase de ligue d'Europa League.`
-          : `Dépêche et analyse d'avant-match publiées par ${bestArticle.source} pour la ${matchday}e journée de Ligue 1.`;
-        sourceBadge = `${bestArticle.source} · Dépêche d'Avant-Match`;
-
-        const pressExcerpt =
-          bestArticle.snippet &&
-          !bestArticle.snippet.includes("&lt;") &&
-          bestArticle.snippet.length > 25
-            ? bestArticle.snippet
-            : `Dans ses colonnes, ${bestArticle.source} détaille les enjeux majeurs de cette confrontation entre ${homeShort} et ${awayShort}.`;
-
-        paragraphs = [
-          pressExcerpt,
-          `Sur le banc de touche, ce duel oppose ${homeCoach.name} (${homeCoach.system}) à ${awayCoach.name} (${awayCoach.system}). Pour ${homeShort}, l'organisation prônée par ${homeCoach.name} repose sur ${homeCoach.style.toLowerCase()}, tandis que ${awayShort} cherchera à imposer son propre rythme tactique.`,
-          isEuropa
-            ? `Au classement de la phase de ligue UEFA, ${homeShort} (${homeRankStr}) et ${awayShort} (${awayRankStr}) abordent ce rendez-vous européen : ${homeForm.points} point(s) pris en Europa League pour les locaux, contre ${awayForm.points} pour les visiteurs. L'issue du match sera déterminante dans la course à la qualification.`
-            : `Au classement, ${homeShort} (${homeRankStr}) et ${awayShort} (${awayRankStr}) abordent ce match sous pression : seulement ${homeForm.points} point(s) pris lors des 5 dernières journées de Ligue 1 pour les locaux, contre ${awayForm.points} pour les visiteurs. L'issue de la rencontre aura un impact direct sur le classement de Ligue 1.`,
-        ];
-      } else {
-        // CAS B : Aucun article de presse disponible -> Synthèse générée par IA (clairement indiquée)
-        isFromPress = false;
-        sourceBadge = "OM Analytics IA · Synthèse";
-        disclaimer = isEuropa
-          ? "Cette présentation d'avant-match a été générée par l'intelligence artificielle à partir des statistiques de la saison (forme en Europa League, classement de la phase de ligue UEFA et compositions probables)."
-          : "Cette présentation d'avant-match a été générée par l'intelligence artificielle à partir des statistiques de la saison (forme des 5 derniers matchs, classement officiel et compositions probables).";
-        headline = isEuropa
-          ? `${homeShort} - ${awayShort} : Grand rendez-vous européen pour la ${matchday}e journée d'Europa League`
-          : `${homeShort} - ${awayShort} : Le choc de la ${matchday}e journée sous haute tension`;
-        subheadline = isEuropa
-          ? `Respectivement ${homeRankStr} et ${awayRankStr} de la phase de ligue d'Europa League, les deux formations s'affrontent dans une rencontre charnière sur la scène continentale.`
-          : `Respectivement ${homeRankStr} et ${awayRankStr} de Ligue 1, les deux formations s'affrontent dans une rencontre cruciale où la moindre erreur se paiera au prix fort.`;
-
-        paragraphs = [
-          isEuropa
-            ? `C'est une grande affiche continentale qui s'annonce sur la pelouse ${
-                homeTeam === "Marseille" ? "de l'Orange Vélodrome" : `du stade adverse face à ${homeShort}`
-              }. Dans le nouveau format de la phase de ligue UEFA à 36 clubs, chaque point pèse lourd : ${homeShort} (${homeForm.points} pt(s) en Europa League) et ${awayShort} (${awayForm.points} pt(s)) entendent bien imposer leur loi pour faire un pas décisif vers le top 8 ou les barrages.`
-            : `C'est une affiche charnière qui s'annonce sur la pelouse ${
-                homeTeam === "Marseille" ? "de l'Orange Vélodrome" : `du stade adverse face à ${homeShort}`
-              }. Avec un début d'exercice délicat et seulement ${homeForm.points} point(s) pris sur les 5 dernières journées de Ligue 1 pour ${homeShort} contre ${awayForm.points} point(s) pour ${awayShort}, les deux états-majors abordent ce duel avec l'impératif absolu d'engranger des points.`,
-          `D'un point de vue tactique, l'affrontement entre ${homeCoach.name} et ${awayCoach.name} promet une vraie opposition de styles. D'un côté, le ${homeCoach.system} de ${homeShort} privilégie ${homeCoach.style.toLowerCase()}, misant sur une organisation rigoureuse. De l'autre, ${awayCoach.name} s'appuie sur ${awayCoach.style.toLowerCase()} avec son ${awayCoach.system}, exigeant une intensité continue dans les phases de transition.`,
-          `Dans les vestiaires, le mot d'ordre est clair : retrouver de la solidité défensive et du réalisme dans le dernier geste. L'impact athlétique au milieu de terrain et la maîtrise des seconds ballons feront pencher la balance dans une rencontre qui s'annonce disputée jusqu'au coup de sifflet final.`,
-        ];
-      }
-
-      const tacticalKeys = [
-        {
-          title: "La maîtrise du tempo au milieu",
-          description: `La bataille de l'entrejeu sera primordiale : imposer sa loi physique pour couper les transitions adverses et alimenter rapidement les couloirs.`,
-        },
-        {
-          title: "L'efficacité sur coups de pied arrêtés",
-          description: `Dans un match fermé entre deux équipes en quête de certitudes, les phases arrêtées (corners, coups francs indirects) constitueront une arme de déblocage majeure.`,
-        },
-        {
-          title: "La gestion du pressing haut",
-          description: `La capacité de relancer court sous la pression déterminera qui aura le contrôle territorial et l'initiative des occasions.`,
-        },
-      ];
-
-      const keyPlayer = awayTeam === "Marseille"
-        ? {
-            name: "Amine Gouiri",
-            team: "Olympique de Marseille",
-            description: "Auteur de 4 buts cette saison, l'attaquant olympien est le détonateur numéro un de l'attaque marseillaise.",
-          }
-        : {
-            name: `${homeShort}`,
-            team: homeTeam,
-            description: "Le fer de lance offensif local, capable de faire basculer la rencontre sur un exploit individuel.",
-          };
-
-      const tendency = {
-        homeWinPct: 32,
-        drawPct: 28,
-        awayWinPct: 40,
-        predictionText: `Léger avantage aux visiteurs sur le papier, mais la détermination de ${homeShort} devant son public annonce un duel très disputé.`,
-      };
-
-      const publishedDateFormatted = new Intl.DateTimeFormat("fr-FR", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(new Date());
-
-      return {
-        isFromPress,
-        pressSource,
-        pressUrl,
-        disclaimer,
-        headline,
-        subheadline,
-        sourceBadge,
-        readTimeMinutes: 3,
-        publishedDateFormatted,
-        paragraphs,
-        tacticalKeys,
-        keyPlayer,
-        tendency,
-        pressArticles: otherArticles,
-      };
+          imageUrl: (await getArticleImage(item.link)) ?? undefined,
+        })),
+      );
     },
-    [cacheKey],
+    [`match-press-v2-${opponent}`],
     { revalidate: 1800, tags: ["match-preview"] },
   )();
 }

@@ -5,7 +5,7 @@ import { upsertMatchCustomization } from "@om/db";
 import { getDb } from "@/src/lib/db";
 import { requireAdmin } from "@/src/lib/admin/permissions";
 import type { MatchLineups } from "@/src/lib/types/lineup";
-import type { MatchEditorialPreview } from "@/src/lib/data/match-preview";
+import { readOverrides, type EditorialOverrides } from "@/src/lib/data/match-preview";
 
 export async function saveMatchLineupAction(
   matchId: number,
@@ -58,9 +58,10 @@ export async function resetMatchLineupAction(
   }
 }
 
+/** Enregistre uniquement les champs réécrits : les autres continuent de suivre les données. */
 export async function saveMatchEditorialAction(
   matchId: number,
-  customEditorial: Partial<MatchEditorialPreview>,
+  changes: EditorialOverrides,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const auth = await requireAdmin();
   if (!auth.ok) {
@@ -68,8 +69,9 @@ export async function saveMatchEditorialAction(
   }
 
   try {
+    const customEditorial = readOverrides(changes as Record<string, unknown>) as Record<string, unknown>;
     await upsertMatchCustomization(getDb(), matchId, {
-      customEditorial: customEditorial as unknown as Record<string, unknown>,
+      customEditorial: Object.keys(customEditorial).length > 0 ? customEditorial : null,
     });
 
     revalidateTag("match-preview", { expire: 0 });

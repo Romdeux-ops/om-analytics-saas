@@ -2,54 +2,67 @@
 
 import { useState } from "react";
 import { Modal } from "@/src/components/ui/Modal";
-import type { MatchEditorialPreview } from "@/src/lib/data/match-preview";
+import type { EditorialOverrides, MatchEditorialPreview } from "@/src/lib/data/match-preview";
+import type { KeyPlayer, Tendency } from "@/src/lib/preview/compose";
+import { fullTeamName, isOmTeam } from "@/src/lib/ui/teams";
 import { saveMatchEditorialAction, resetMatchEditorialAction } from "@/src/app/actions/match";
 
 interface MatchEditorialEditorModalProps {
   open: boolean;
   onClose: () => void;
   matchId: number;
-  initialEditorial: MatchEditorialPreview;
-  onSaved: (updated: MatchEditorialPreview) => void;
+  editorial: MatchEditorialPreview;
+  homeTeamName: string;
+  awayTeamName: string;
+  homeCoach: string | null;
+  awayCoach: string | null;
 }
 
 const TABS = [
   { id: "article", label: "01 · Titres" },
   { id: "paragraphs", label: "02 · Corps" },
   { id: "keys", label: "03 · Clés" },
-  { id: "prediction", label: "04 · Pronostic" },
+  { id: "players", label: "04 · Joueurs" },
+  { id: "prediction", label: "05 · Pronostic" },
+  { id: "coaches", label: "06 · Coachs" },
 ] as const;
 
 export function MatchEditorialEditorModal({
   open,
   onClose,
   matchId,
-  initialEditorial,
-  onSaved,
+  editorial,
+  homeTeamName,
+  awayTeamName,
+  homeCoach,
+  awayCoach,
 }: MatchEditorialEditorModalProps) {
   const [activeTab, setActiveTab] = useState<(typeof TABS)[number]["id"]>("article");
 
-  const [headline, setHeadline] = useState(initialEditorial.headline);
-  const [subheadline, setSubheadline] = useState(initialEditorial.subheadline);
+  const [headline, setHeadline] = useState(editorial.headline);
+  const [subheadline, setSubheadline] = useState(editorial.subheadline);
   const [paragraphs, setParagraphs] = useState<string[]>(
-    initialEditorial.paragraphs.length > 0 ? [...initialEditorial.paragraphs] : [""],
+    editorial.paragraphs.length > 0 ? [...editorial.paragraphs] : [""],
   );
-  const [tacticalKeys, setTacticalKeys] = useState(
-    initialEditorial.tacticalKeys.length > 0
-      ? initialEditorial.tacticalKeys.map((k) => ({ ...k }))
-      : [
-          { title: "", description: "" },
-          { title: "", description: "" },
-          { title: "", description: "" },
-        ],
+  const [tacticalKeys, setTacticalKeys] = useState(() =>
+    Array.from({ length: Math.max(3, editorial.tacticalKeys.length) }, (_, i) => ({
+      title: editorial.tacticalKeys[i]?.title ?? "",
+      description: editorial.tacticalKeys[i]?.description ?? "",
+    })),
   );
-  const [keyPlayerName, setKeyPlayerName] = useState(initialEditorial.keyPlayer.name);
-  const [keyPlayerDesc, setKeyPlayerDesc] = useState(initialEditorial.keyPlayer.description);
-  const [keyPlayerTeam, setKeyPlayerTeam] = useState(initialEditorial.keyPlayer.team);
-  const [homeWinPct, setHomeWinPct] = useState(initialEditorial.tendency.homeWinPct);
-  const [drawPct, setDrawPct] = useState(initialEditorial.tendency.drawPct);
-  const [awayWinPct, setAwayWinPct] = useState(initialEditorial.tendency.awayWinPct);
-  const [predictionText, setPredictionText] = useState(initialEditorial.tendency.predictionText);
+  const opponentName = isOmTeam(homeTeamName) ? awayTeamName : homeTeamName;
+  const omName = isOmTeam(homeTeamName) ? homeTeamName : awayTeamName;
+  const [keyPlayer, setKeyPlayer] = useState<KeyPlayer>(
+    editorial.keyPlayer ?? { name: "", team: fullTeamName(omName), description: "" },
+  );
+  const [opponentKeyPlayer, setOpponentKeyPlayer] = useState<KeyPlayer>(
+    editorial.opponentKeyPlayer ?? { name: "", team: fullTeamName(opponentName), description: "" },
+  );
+  const [tendency, setTendency] = useState<Tendency>(
+    editorial.tendency ?? { homeWinPct: 0, drawPct: 0, awayWinPct: 0, predictionText: "" },
+  );
+  const [coachHome, setCoachHome] = useState(homeCoach ?? "");
+  const [coachAway, setCoachAway] = useState(awayCoach ?? "");
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,44 +70,67 @@ export function MatchEditorialEditorModal({
   if (!open) return null;
 
   async function handleSave() {
+    const total = tendency.homeWinPct + tendency.drawPct + tendency.awayWinPct;
+    if (total !== 0 && total !== 100) {
+      setActiveTab("prediction");
+      setError(`Le pronostic 1 N 2 doit faire 100 % (actuellement ${total} %).`);
+      return;
+    }
     setSaving(true);
     setError(null);
 
-    const updatedData: MatchEditorialPreview = {
-      ...initialEditorial,
-      headline: headline.trim() || initialEditorial.headline,
-      subheadline: subheadline.trim() || initialEditorial.subheadline,
-      paragraphs: paragraphs.filter((p) => p.trim().length > 0),
-      tacticalKeys: tacticalKeys.filter((k) => k.title.trim().length > 0),
-      keyPlayer: {
-        name: keyPlayerName.trim() || initialEditorial.keyPlayer.name,
-        team: keyPlayerTeam.trim() || initialEditorial.keyPlayer.team,
-        description: keyPlayerDesc.trim() || initialEditorial.keyPlayer.description,
-      },
-      tendency: {
-        homeWinPct: Number(homeWinPct) || 33,
-        drawPct: Number(drawPct) || 33,
-        awayWinPct: Number(awayWinPct) || 34,
-        predictionText: predictionText.trim() || initialEditorial.tendency.predictionText,
-      },
-      isCustomized: true,
-      customizedAt: new Date().toISOString(),
+    const player = (p: KeyPlayer): KeyPlayer | null =>
+      p.name.trim() ? { name: p.name.trim(), team: p.team.trim(), description: p.description.trim() } : null;
+
+    const edited: Required<EditorialOverrides> = {
+      headline: headline.trim() || editorial.headline,
+      subheadline: subheadline.trim() || editorial.subheadline,
+      paragraphs: paragraphs.map((p) => p.trim()).filter(Boolean),
+      tacticalKeys: tacticalKeys
+        .map((k) => ({ title: k.title.trim(), description: k.description.trim() }))
+        .filter((k) => k.title),
+      keyPlayer: player(keyPlayer),
+      opponentKeyPlayer: player(opponentKeyPlayer),
+      tendency: total === 0 ? null : tendency,
+      homeCoach: coachHome.trim(),
+      awayCoach: coachAway.trim(),
+    };
+    const current: Required<EditorialOverrides> = {
+      headline: editorial.headline,
+      subheadline: editorial.subheadline,
+      paragraphs: editorial.paragraphs,
+      tacticalKeys: editorial.tacticalKeys,
+      keyPlayer: editorial.keyPlayer,
+      opponentKeyPlayer: editorial.opponentKeyPlayer,
+      tendency: editorial.tendency,
+      homeCoach: homeCoach ?? "",
+      awayCoach: awayCoach ?? "",
     };
 
-    const res = await saveMatchEditorialAction(matchId, updatedData);
-    setSaving(false);
+    // Seuls les champs modifiés (maintenant ou avant) sont figés, les autres suivent les données.
+    const changes = Object.fromEntries(
+      (Object.keys(edited) as (keyof EditorialOverrides)[])
+        .filter(
+          (key) =>
+            editorial.overrides[key] !== undefined || JSON.stringify(edited[key]) !== JSON.stringify(current[key]),
+        )
+        .map((key) => [key, edited[key]]),
+    ) as EditorialOverrides;
+    // Un nom de coach effacé rend la main à la synchro.
+    if (changes.homeCoach === "") delete changes.homeCoach;
+    if (changes.awayCoach === "") delete changes.awayCoach;
 
+    const res = await saveMatchEditorialAction(matchId, changes);
     if (!res.ok) {
+      setSaving(false);
       setError(res.error);
       return;
     }
-
-    onSaved(updatedData);
-    onClose();
+    window.location.reload();
   }
 
   async function handleReset() {
-    if (!window.confirm("Rétablir les textes générés automatiquement par l'IA ?")) return;
+    if (!window.confirm("Effacer toutes les modifications de ce match et revenir aux textes calculés ?")) return;
     setSaving(true);
     setError(null);
 
@@ -115,10 +151,10 @@ export function MatchEditorialEditorModal({
         <div className="border-b border-ink pb-3 pr-8">
           <p className="label text-ink/50">Régie éditoriale</p>
           <h2 id="editorial-editor-title" className="display mt-1 text-4xl">
-            Réécrire l&apos;avant-match
+            Modifier l&apos;avant-match
           </h2>
           <p className="editorial mt-1 text-base text-ink/60">
-            Titres, clés tactiques et pronostic — les textes IA restent rétablissables.
+            Seuls les champs que vous modifiez sont figés. Les autres suivent les données.
           </p>
         </div>
 
@@ -248,44 +284,64 @@ export function MatchEditorialEditorModal({
           </div>
         )}
 
-        {activeTab === "prediction" && (
-          <div className="no-scrollbar max-h-[50vh] space-y-5 overflow-y-auto pr-1">
-            <div className="space-y-3 border border-ink p-3">
-              <p className="label">Le joueur à suivre</p>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div>
-                  <label className="label mb-1 block text-ink/50">Nom</label>
-                  <input
-                    type="text"
-                    value={keyPlayerName}
-                    onChange={(e) => setKeyPlayerName(e.target.value)}
-                    placeholder="Amine Gouiri"
-                    className="field"
-                  />
-                </div>
-                <div>
-                  <label className="label mb-1 block text-ink/50">Club</label>
-                  <input
-                    type="text"
-                    value={keyPlayerTeam}
-                    onChange={(e) => setKeyPlayerTeam(e.target.value)}
-                    placeholder="Olympique de Marseille"
-                    className="field"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="label mb-1 block text-ink/50">Impact</label>
+        {activeTab === "players" && (
+          <div className="no-scrollbar max-h-[50vh] space-y-4 overflow-y-auto pr-1">
+            {(
+              [
+                [omName, keyPlayer, setKeyPlayer],
+                [opponentName, opponentKeyPlayer, setOpponentKeyPlayer],
+              ] as const
+            ).map(([team, player, setPlayer]) => (
+              <div key={team} className="space-y-2 border border-ink p-3">
+                <span className="label text-ink/50">{fullTeamName(team)}</span>
+                <input
+                  type="text"
+                  aria-label={`Joueur à suivre, ${team}`}
+                  value={player.name}
+                  onChange={(e) => setPlayer({ ...player, name: e.target.value })}
+                  placeholder="Nom du joueur (vide : ne rien afficher)"
+                  className="field"
+                />
                 <textarea
-                  rows={2}
-                  value={keyPlayerDesc}
-                  onChange={(e) => setKeyPlayerDesc(e.target.value)}
-                  placeholder="Auteur de 4 buts cette saison…"
+                  rows={3}
+                  aria-label={`Description du joueur, ${team}`}
+                  value={player.description}
+                  onChange={(e) => setPlayer({ ...player, description: e.target.value })}
+                  placeholder="Pourquoi le suivre ?"
                   className="field leading-relaxed"
                 />
               </div>
-            </div>
+            ))}
+          </div>
+        )}
 
+        {activeTab === "coaches" && (
+          <div className="no-scrollbar max-h-[50vh] space-y-4 overflow-y-auto pr-1">
+            <p className="editorial text-base text-ink/60">
+              Les noms sont mis à jour par la synchro. Corrigez ici si un changement n&apos;est pas encore remonté.
+            </p>
+            {(
+              [
+                [homeTeamName, coachHome, setCoachHome],
+                [awayTeamName, coachAway, setCoachAway],
+              ] as const
+            ).map(([team, value, setValue]) => (
+              <label key={team} className="block">
+                <span className="label mb-1.5 block">{fullTeamName(team)}</span>
+                <input
+                  type="text"
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  placeholder="Nom de l'entraîneur"
+                  className="field"
+                />
+              </label>
+            ))}
+          </div>
+        )}
+
+        {activeTab === "prediction" && (
+          <div className="no-scrollbar max-h-[50vh] space-y-5 overflow-y-auto pr-1">
             <div className="space-y-3 border border-ink p-3">
               <p className="label">1 · N · 2</p>
               <div className="grid grid-cols-3 gap-2">
@@ -295,8 +351,8 @@ export function MatchEditorialEditorModal({
                     type="number"
                     min="0"
                     max="100"
-                    value={homeWinPct}
-                    onChange={(e) => setHomeWinPct(Number(e.target.value))}
+                    value={tendency.homeWinPct}
+                    onChange={(e) => setTendency({ ...tendency, homeWinPct: Number(e.target.value) })}
                     className="field tabular"
                   />
                 </div>
@@ -306,8 +362,8 @@ export function MatchEditorialEditorModal({
                     type="number"
                     min="0"
                     max="100"
-                    value={drawPct}
-                    onChange={(e) => setDrawPct(Number(e.target.value))}
+                    value={tendency.drawPct}
+                    onChange={(e) => setTendency({ ...tendency, drawPct: Number(e.target.value) })}
                     className="field tabular"
                   />
                 </div>
@@ -317,8 +373,8 @@ export function MatchEditorialEditorModal({
                     type="number"
                     min="0"
                     max="100"
-                    value={awayWinPct}
-                    onChange={(e) => setAwayWinPct(Number(e.target.value))}
+                    value={tendency.awayWinPct}
+                    onChange={(e) => setTendency({ ...tendency, awayWinPct: Number(e.target.value) })}
                     className="field tabular"
                   />
                 </div>
@@ -327,8 +383,8 @@ export function MatchEditorialEditorModal({
                 <label className="label mb-1 block text-ink/50">Texte du pronostic</label>
                 <textarea
                   rows={2}
-                  value={predictionText}
-                  onChange={(e) => setPredictionText(e.target.value)}
+                  value={tendency.predictionText}
+                  onChange={(e) => setTendency({ ...tendency, predictionText: e.target.value })}
                   placeholder="Léger avantage aux locaux…"
                   className="field leading-relaxed"
                 />
@@ -344,7 +400,7 @@ export function MatchEditorialEditorModal({
             onClick={handleReset}
             className="label border-b border-ink/40 pb-0.5 hover:border-live hover:text-live-text disabled:opacity-40"
           >
-            Rétablir l&apos;IA d&apos;origine
+            Tout rétablir
           </button>
           <div className="flex items-center gap-2">
             <button

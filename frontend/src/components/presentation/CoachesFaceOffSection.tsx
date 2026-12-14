@@ -19,56 +19,64 @@ export const CoachesFaceOffSection = memo(function CoachesFaceOffSection({
   homeTeamName,
   awayTeamName,
 }: CoachesFaceOffSectionProps) {
-  const homeShort = shortTeamName(homeTeamName);
-  const awayShort = shortTeamName(awayTeamName);
-
   return (
     <section>
       <SectionHeading
         index="04"
         title="Le duel des bancs"
-        subtitle="Philosophies tactiques, schémas et confrontation des styles"
+        subtitle="Schéma et style observés sur les matchs joués cette saison"
       />
 
       <div className="grid md:grid-cols-2">
-        <CoachColumn coach={homeCoach} teamName={homeShort} isHome />
-        <CoachColumn coach={awayCoach} teamName={awayShort} isHome={false} />
+        <CoachColumn coach={homeCoach} teamName={shortTeamName(homeTeamName)} isHome />
+        <CoachColumn coach={awayCoach} teamName={shortTeamName(awayTeamName)} isHome={false} />
       </div>
     </section>
   );
 });
 
-function CoachColumn({
-  coach,
-  teamName,
-  isHome,
-}: {
-  coach: CoachProfile;
-  teamName: string;
-  isHome: boolean;
-}) {
+function CoachColumn({ coach, teamName, isHome }: { coach: CoachProfile; teamName: string; isHome: boolean }) {
+  const { formation, style } = coach;
   return (
     <article className={cn("flex flex-col", isHome ? "md:border-r md:border-ink md:pr-8" : "mt-10 md:mt-0 md:pl-8")}>
       <p className="label text-ink/60">
-        {isHome ? "Domicile" : "Extérieur"} · {coach.role} · {teamName}
-        {coach.nationality && ` · ${coach.nationality}`}
-        {coach.age && ` · ${coach.age} ans`}
+        {isHome ? "Domicile" : "Extérieur"} · Entraîneur · {teamName}
       </p>
-      <h4 className="display mt-2 text-5xl text-ink md:text-6xl">{coach.name}</h4>
+      <h4 className={cn("display mt-2 text-5xl md:text-6xl", coach.name ? "text-ink" : "text-ink/40")}>
+        {coach.name ?? "Non renseigné"}
+      </h4>
 
       <div className="mt-5 grid grid-cols-[auto_1fr] border-y border-ink">
         <div className="border-r border-ink py-3 pr-5">
-          <span className="label block text-ink/60">Système</span>
-          <span className="display text-4xl tabular text-accent-text">{coach.system}</span>
+          <span className="label block text-ink/60">Schéma</span>
+          <span className="display text-4xl tabular text-accent-text">{formation?.formation ?? "—"}</span>
+          {formation && (
+            <span className="mt-0.5 block text-[11px] text-ink/60">
+              {formation.uses} des {formation.sample} derniers matchs
+            </span>
+          )}
         </div>
         <div className="py-3 pl-5">
           <span className="label block text-ink/60">Style de jeu</span>
-          <span className="mt-1 block text-sm font-bold uppercase leading-snug">{coach.style}</span>
+          <span className="mt-1 block text-sm font-bold uppercase leading-snug">
+            {style?.label ?? "Pas encore assez de matchs"}
+          </span>
         </div>
       </div>
 
-      <p className="label mt-5 text-ink/60">Principes &amp; philosophie</p>
-      <p className="editorial mt-2 text-xl leading-snug text-ink/80">{coach.philosophy}</p>
+      {style && (
+        <dl className="mt-3">
+          {style.figures.map((f) => (
+            <div key={f.label} className="flex items-baseline justify-between gap-4 border-b border-ink/20 py-2">
+              <dt className="text-xs text-ink/70">{f.label}</dt>
+              <dd className="text-right">
+                <span className="display text-2xl tabular text-ink">{f.value}</span>
+                {f.rank && <span className="ml-2 text-[11px] text-ink/60">{f.rank}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </article>
   );
 }
