@@ -16,15 +16,19 @@ import {
 } from "@om/db";
 import { buildAutoNews, type CompetitionData } from "./auto-news";
 import { europaZone, fetchEspnFixtures, fetchEspnStandings } from "./espn";
+import { fetchEspnRoster } from "./espn-roster";
 import { fetchLigue1, fetchLigue1Coaches } from "./football-data";
 import { fetchPressArticles } from "./news";
 import { PredictionLogError, refreshSimulationModel } from "./simulation-model";
 import { scorePredictionsFromSnapshots, syncClubCoaches, syncPlayedMatchesFromSnapshots } from "./sync-matches";
+import { syncSquadStats } from "./sync-players";
+import { ESPN_TEAM_IDS, canonicalTeamName } from "./teams";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Fenêtre de comparaison pour écarter une info déjà publiée par une autre source. */
 const DEDUPE_WINDOW = 14 * DAY;
 const NEWS_RETENTION = 14 * DAY;
+const OM = "Marseille";
 
 interface SyncJob {
   competition: FootballCompetitionId;
@@ -205,6 +209,19 @@ async function main() {
     } catch (err) {
       console.warn(`[sync] Impossible de corriger les pronostics pour ${job.competition}:`, err);
     }
+  }
+
+  // Statistiques de l'effectif : un échec laisse les chiffres connus en place.
+  try {
+    const om = ESPN_TEAM_IDS[OM];
+    const roster = await fetchEspnRoster(om.id, om.league, seasonYear);
+    const omPlayed = (competitionData.ligue1?.fixtures ?? []).filter(
+      (f) => f.played && [f.homeTeam, f.awayTeam].some((team) => canonicalTeamName(team) === OM),
+    ).length;
+    if (db) written += await syncSquadStats(db, roster, omPlayed);
+    else console.log(`✓ effectif OM : ${roster.length} joueurs, ${roster.reduce((sum, r) => sum + r.goals, 0)} buts`);
+  } catch (error) {
+    console.warn("⚠ effectif OM non mis à jour :", error);
   }
 
   const modelToken = process.env.FOOTBALL_DATA_TOKEN;
