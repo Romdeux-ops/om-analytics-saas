@@ -162,10 +162,13 @@ function parseAthlete(athlete: EspnAthlete): RosterPlayer {
  * Récupère l'effectif complet d'une équipe ESPN.
  * @param espnTeamId ID ESPN de l'équipe (ex: "176" pour Marseille)
  * @param league     Slug ESPN de la ligue (ex: "fra.1")
+ * @param seasonYear Saison attendue : ESPN sert encore la précédente pendant l'intersaison.
+ * @throws si la saison renvoyée n'est pas celle attendue
  */
 export async function fetchEspnRoster(
   espnTeamId: string,
   league = "fra.1",
+  seasonYear?: number,
 ): Promise<RosterPlayer[]> {
   const url = `${BASE_URL}/site/v2/sports/soccer/${league}/teams/${espnTeamId}/roster`;
   const res = await fetch(url, {
@@ -177,6 +180,9 @@ export async function fetchEspnRoster(
   }
 
   const data = (await res.json()) as EspnRosterResponse;
+  if (seasonYear !== undefined && data.season?.year !== seasonYear) {
+    throw new Error(`ESPN roster ${espnTeamId} : saison ${data.season?.year ?? "inconnue"} au lieu de ${seasonYear}`);
+  }
   const athletes = data.athletes ?? [];
 
   return athletes
