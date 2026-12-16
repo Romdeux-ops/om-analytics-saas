@@ -12,7 +12,9 @@ import {
   compareSquad,
   compareStandings,
   formatAuditReport,
+  splitKnownDiscrepancies,
   type Discrepancy,
+  type KnownDiscrepancy,
 } from "../src/data-audit";
 import type { RosterPlayer } from "../src/espn-roster";
 
@@ -148,10 +150,10 @@ check(
 
 // --- Rapport -------------------------------------------------------------------------------------
 const generatedAt = new Date("2026-12-16T06:23:00Z");
-const clean = formatAuditReport({ generatedAt, discrepancies: [], checked: ["classement Ligue 1 : 18 clubs"], failures: [] });
+const clean = formatAuditReport({ generatedAt, discrepancies: [], acknowledged: [], checked: ["classement Ligue 1 : 18 clubs"], failures: [] });
 check("rapport sans écart : le dit et liste ce qui a été comparé", clean.includes("Aucun écart.") && clean.includes("- classement Ligue 1 : 18 clubs") && clean.includes("2026-12-16 07:23"));
 const many: Discrepancy[] = Array.from({ length: 60 }, (_, i) => ({ category: "squad", subject: `Joueur ${i}`, detail: "a | b" }));
-const report = formatAuditReport({ generatedAt, discrepancies: [...table, ...many], checked: [], failures: ["classement Ligue 1 (ESPN) : HTTP 503"] });
+const report = formatAuditReport({ generatedAt, discrepancies: [...table, ...many], acknowledged: [], checked: [], failures: ["classement Ligue 1 (ESPN) : HTTP 503"] });
 check(
   "rapport : sources indisponibles, une section par catégorie, troncature, barres échappées",
   report.includes("**63 écart(s).**") &&
@@ -161,6 +163,27 @@ check(
     report.includes("… et 10 autre(s).") &&
     !report.includes("Joueur 50 ") &&
     report.includes("a \\| b"),
+);
+
+// --- Écarts connus ---------------------------------------------------------------------------
+const known: KnownDiscrepancy[] = [
+  { category: "squad", subject: "Emerson Palmieri", detail: "n° 33 en base, n° 3 chez ESPN", reason: "vérifié", verifiedOn: "2026-12-16" },
+];
+const split = splitKnownDiscrepancies(squadGaps, known);
+check(
+  "écart connu : retiré des écarts signalés, les autres restent",
+  split.acknowledged.length === 1 && split.open.length === 2 && !split.open.some((d) => d.subject === "Emerson Palmieri"),
+  details(split.open),
+);
+const changed = splitKnownDiscrepancies(
+  [{ category: "squad", subject: "Emerson Palmieri", detail: "n° 33 en base, n° 5 chez ESPN" }],
+  known,
+);
+check("écart connu : signalé de nouveau si une valeur change", changed.open.length === 1 && changed.acknowledged.length === 0);
+const withKnown = formatAuditReport({ generatedAt, discrepancies: [], acknowledged: split.acknowledged, checked: [], failures: [] });
+check(
+  "rapport : écarts connus rappelés sans être comptés",
+  withKnown.includes("Aucun écart.") && withKnown.includes("### Écarts connus, non signalés (1)") && withKnown.includes("| Emerson Palmieri |"),
 );
 
 console.log(failures === 0 ? "\nTous les contrôles passent." : `\n${failures} contrôle(s) en échec.`);

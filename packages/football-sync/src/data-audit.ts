@@ -26,6 +26,36 @@ export interface Discrepancy {
   detail: string;
 }
 
+/**
+ * Écart vérifié sur une source officielle, où la base a raison : il n'est plus signalé.
+ * Il ne couvre que cet écart exact (mêmes sujet et détail, donc mêmes valeurs) : si l'une des sources
+ * change, l'écart réapparaît.
+ */
+export interface KnownDiscrepancy extends Discrepancy {
+  /** Pourquoi la base a raison. */
+  reason: string;
+  /** Date de la vérification (AAAA-MM-JJ). */
+  verifiedOn: string;
+}
+
+const sameDiscrepancy = (a: Discrepancy, b: Discrepancy) =>
+  a.category === b.category && a.subject === b.subject && a.detail === b.detail;
+
+/** Sépare les écarts à signaler des écarts déjà vérifiés. */
+export function splitKnownDiscrepancies(
+  discrepancies: readonly Discrepancy[],
+  known: readonly KnownDiscrepancy[],
+): { open: Discrepancy[]; acknowledged: KnownDiscrepancy[] } {
+  const open: Discrepancy[] = [];
+  const acknowledged: KnownDiscrepancy[] = [];
+  for (const discrepancy of discrepancies) {
+    const entry = known.find((k) => sameDiscrepancy(k, discrepancy));
+    if (entry) acknowledged.push(entry);
+    else open.push(discrepancy);
+  }
+  return { open, acknowledged };
+}
+
 const parisDay = (date: Date | string) => parisMinute(date).slice(0, 10);
 
 type Teams = Pick<SnapshotFixture, "homeTeam" | "awayTeam">;
@@ -173,7 +203,10 @@ export function compareSquad(
 
 export interface AuditReport {
   generatedAt: Date;
+  /** Écarts à signaler, hors écarts connus. */
   discrepancies: readonly Discrepancy[];
+  /** Écarts connus retrouvés : rappelés dans le rapport, jamais comptés. */
+  acknowledged: readonly KnownDiscrepancy[];
   /** Comparaisons menées : un rapport sans écart dit ainsi ce qu'il a vérifié. */
   checked: readonly string[];
   /** Sources qui n'ont pas répondu : les comparaisons qui en dépendent n'ont pas eu lieu. */
@@ -187,7 +220,7 @@ const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, "
 
 /** Rapport Markdown, prêt à être publié dans une issue GitHub. */
 export function formatAuditReport(report: AuditReport): string {
-  const { discrepancies, checked, failures } = report;
+  const { discrepancies, acknowledged, checked, failures } = report;
   const lines = [
     `## Contrôle des données du ${parisMinute(report.generatedAt)} (heure de Paris)`,
     "",
@@ -207,11 +240,17 @@ export function formatAuditReport(report: AuditReport): string {
     if (rows.length > MAX_ROWS_PER_CATEGORY) lines.push("", `… et ${rows.length - MAX_ROWS_PER_CATEGORY} autre(s).`);
   }
 
+  if (acknowledged.length > 0) {
+    lines.push("", `### Écarts connus, non signalés (${acknowledged.length})`, "", "| Sujet | Écart | Vérifié le | Raison |", "| :--- | :--- | :--- | :--- |");
+    lines.push(...acknowledged.map((k) => `| ${cell(k.subject)} | ${cell(k.detail)} | ${k.verifiedOn} | ${cell(k.reason)} |`));
+  }
+
   if (discrepancies.length > 0) {
     lines.push(
       "",
       "> ESPN est une API publique non documentée : un écart peut venir d'elle (mise à jour plus lente, erreur de saisie).",
-      "> Vérifier sur une source officielle avant de corriger la base.",
+      "> Vérifier sur une source officielle avant de corriger la base. Si la base a raison, ajouter l'écart",
+      "> à `packages/football-sync/src/known-discrepancies.ts`.",
     );
   }
   return `${lines.join("\n")}\n`;

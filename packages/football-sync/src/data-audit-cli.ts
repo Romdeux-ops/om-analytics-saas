@@ -14,11 +14,13 @@ import {
   compareSquad,
   compareStandings,
   formatAuditReport,
+  splitKnownDiscrepancies,
   type Discrepancy,
 } from "./data-audit";
 import { parisMinute } from "./dates";
 import { fetchEspnFixtures, fetchEspnStandings } from "./espn";
 import { fetchEspnRoster } from "./espn-roster";
+import { KNOWN_DISCREPANCIES } from "./known-discrepancies";
 import { ESPN_TEAM_IDS } from "./teams";
 
 const outIndex = process.argv.indexOf("--out");
@@ -88,9 +90,10 @@ if (roster && squad) {
   checked.push(`effectif de l'OM : ${squad.length} joueurs en base, ${roster.length} chez ESPN`);
 }
 
-const report = formatAuditReport({ generatedAt: new Date(), discrepancies, checked, failures });
+const { open, acknowledged } = splitKnownDiscrepancies(discrepancies, KNOWN_DISCREPANCIES);
+const report = formatAuditReport({ generatedAt: new Date(), discrepancies: open, acknowledged, checked, failures });
 console.log(report);
 if (outPath) writeFileSync(outPath, report);
-if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `discrepancies=${discrepancies.length}\n`);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `discrepancies=${open.length}\n`);
 
 process.exit(failures.length > 0 ? 1 : 0);
