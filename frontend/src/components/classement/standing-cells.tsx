@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "@/src/lib/ui/cn";
 import type { StandingZone } from "@/src/lib/types/standing";
 
@@ -37,7 +38,7 @@ export function TeamCell({
 }: {
   clubName: string;
   isOm: boolean;
-  label: string;
+  label: ReactNode;
 }) {
   return (
     <span className={cn("truncate text-[13px] uppercase", isOm ? "font-bold" : "font-medium")}>

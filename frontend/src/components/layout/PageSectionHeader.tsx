@@ -17,7 +17,7 @@ export function PageSectionHeader({ title, subtitle, className }: PageSectionHea
     <header className={cn("mb-10 md:mb-14", className)}>
       <div className="rule-thick pt-3">
         {subtitle && <p className="label text-ink/60">{subtitle}</p>}
-        <h1 className="display -ml-[0.04em] mt-2 text-[clamp(4rem,15vw,13rem)] text-ink">{title}</h1>
+        <h1 className="display -ml-[0.04em] mt-2 text-[clamp(3rem,15vw,13rem)] text-ink">{title}</h1>
       </div>
       <div className="mt-4 rule-thin" />
     </header>
