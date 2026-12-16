@@ -1,3 +1,4 @@
+import type { FootballCompetitionId } from "./football";
 import {
   bigint,
   boolean,
@@ -84,7 +85,14 @@ export const matches = pgTable("matches", {
   awayTeamId: integer("away_team_id")
     .notNull()
     .references(() => clubs.id, { onDelete: "cascade" }),
+  competition: text("competition").$type<FootballCompetitionId>().notNull(),
+  /** Identifiant chez la source (« football-data:… », « espn:… »), posé par la synchro. */
+  externalId: text("external_id").unique("matches_external_id_key"),
   date: timestamp("date", { withTimezone: true }).notNull(),
+  /** Jour connu, heure pas encore fixée. */
+  timeTbd: boolean("time_tbd").notNull().default(false),
+  /** Reporté sans nouvelle date : pronos ouverts, notes fermées. */
+  postponed: boolean("postponed").notNull().default(false),
   played: boolean("played").notNull().default(false),
   homeScore: integer("home_score").notNull().default(0),
   awayScore: integer("away_score").notNull().default(0),

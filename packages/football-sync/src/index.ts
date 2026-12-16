@@ -20,7 +20,7 @@ import { fetchEspnRoster } from "./espn-roster";
 import { fetchLigue1, fetchLigue1Coaches } from "./football-data";
 import { fetchPressArticles } from "./news";
 import { PredictionLogError, refreshSimulationModel } from "./simulation-model";
-import { scorePredictionsFromSnapshots, syncClubCoaches, syncPlayedMatchesFromSnapshots } from "./sync-matches";
+import { scorePredictions, syncClubCoaches, syncMatchesFromFixtures } from "./sync-matches";
 import { syncSquadStats } from "./sync-players";
 import { ESPN_TEAM_IDS, canonicalTeamName } from "./teams";
 
@@ -198,16 +198,14 @@ async function main() {
     await upsertFootballSnapshot(db!, { competition: job.competition, fixtures, standings, source: job.source });
     written++;
 
+    // Des dates périmées ouvrent et ferment les pronos au mauvais moment : un échec fait échouer la synchro.
     try {
-      await syncPlayedMatchesFromSnapshots(db!, fixtures);
-    } catch (err) {
-      console.warn(`[sync] Impossible de mettre à jour la table matches pour ${job.competition}:`, err);
-    }
-
-    try {
-      await scorePredictionsFromSnapshots(db!, fixtures);
-    } catch (err) {
-      console.warn(`[sync] Impossible de corriger les pronostics pour ${job.competition}:`, err);
+      const synced = await syncMatchesFromFixtures(db!, fixtures);
+      console.log(`✓ ${job.competition} : ${synced.created} match(s) créé(s), ${synced.updated} mis à jour`);
+      await scorePredictions(db!, synced.matches);
+    } catch (error) {
+      failures++;
+      console.error(`✗ ${job.competition} : matchs ou pronostics non mis à jour :`, error);
     }
   }
 

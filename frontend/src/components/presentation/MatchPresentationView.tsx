@@ -16,6 +16,7 @@ import { PredictionCard } from "@/src/components/predictions/PredictionCard";
 import { PlayerRatingsPanel } from "@/src/components/predictions/PlayerRatingsPanel";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import type { MatchCommunityData } from "@/src/lib/predictions/types";
+import { simulationLock } from "@/src/components/presentation/simulation-lock";
 import { shortTeamName } from "@/src/lib/ui/teams";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 
@@ -40,6 +41,7 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
     return "presentation";
   });
 
+  const lock = simulationLock(data);
   const homeShort = shortTeamName(data.match.home_team_name);
   const awayShort = shortTeamName(data.match.away_team_name);
   const season = formatSeason(currentSeasonYear(new Date(data.match.date)), "short");
@@ -50,15 +52,15 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
       {!data.isNextMatch && (
         <div className="flex flex-col justify-between gap-3 border border-dashed border-ink p-4 sm:flex-row sm:items-center">
           <p className="text-xs">
-            <span className="label mr-2 bg-ink px-1.5 py-0.5 text-paper">Match futur verrouillé</span>
-            Selon le règlement, seul le prochain match officiel au calendrier peut être simulé.
+            <span className="label mr-2 bg-ink px-1.5 py-0.5 text-paper">{lock.title}</span>
+            {lock.detail}
           </p>
           {data.nextMatchId && (
             <Link
               href={`/simulation/${data.nextMatchId}`}
               className="label inline-flex shrink-0 items-center gap-2 border border-ink px-3 py-2 invert-hover"
             >
-              Aller au prochain match <span className="arrow">→</span>
+              Aller au match à simuler <span className="arrow">→</span>
             </Link>
           )}
         </div>
@@ -97,7 +99,7 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
             </button>
           ) : (
             <span
-              title="Vous devez d'abord simuler le prochain match"
+              title={lock.detail}
               className="label -mb-px cursor-not-allowed border border-b-0 border-dashed border-ink px-4 py-2 text-ink/40"
             >
               02 · Simulateur verrouillé
@@ -190,14 +192,16 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
           />
 
           {/* 6. Compositions probables & Bancs (avec édition tactique si admin) */}
-          <ProbableLineupsSection
-            lineups={lineups}
-            homeTeamName={data.match.home_team_name}
-            awayTeamName={data.match.away_team_name}
-            matchId={data.match.id}
-            isAdmin={isAdmin}
-            onLineupsChange={(upd) => setLineups(upd)}
-          />
+          {(lineups || data.competition !== "coupe") && (
+            <ProbableLineupsSection
+              lineups={lineups}
+              homeTeamName={data.match.home_team_name}
+              awayTeamName={data.match.away_team_name}
+              matchId={data.match.id}
+              isAdmin={isAdmin}
+              onLineupsChange={(upd) => setLineups(upd)}
+            />
+          )}
 
           {/* CTA Bas de page pour basculer sur la simulation */}
           {data.isNextMatch ? (
@@ -229,16 +233,14 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
           ) : (
             <section className="border-y-[6px] border-ink py-10">
               <p className="label text-ink/60">Simulation verrouillée</p>
-              <p className="display mt-3 text-5xl text-ink/40 md:text-7xl">Pas encore.</p>
-              <p className="editorial mt-3 max-w-xl text-xl text-ink/70">
-                Cette rencontre n&apos;est pas encore disponible : seul le prochain match officiel du calendrier peut être simulé.
-              </p>
+              <p className="display mt-3 text-5xl text-ink/40 md:text-7xl">{lock.headline}</p>
+              <p className="editorial mt-3 max-w-xl text-xl text-ink/70">{lock.detail}</p>
               {data.nextMatchId && (
                 <Link
                   href={`/simulation/${data.nextMatchId}`}
                   className="stamp label mt-6 inline-flex items-center gap-3 border border-ink bg-accent px-5 py-3 text-on-accent"
                 >
-                  Simuler le match en cours <span className="arrow">→</span>
+                  Aller au match à simuler <span className="arrow">→</span>
                 </Link>
               )}
             </section>

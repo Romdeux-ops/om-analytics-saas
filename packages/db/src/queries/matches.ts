@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gte, inArray, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { createDb } from "../client";
-import { clubs, matches, matchCustomizations, players, type MatchEvent } from "../schema";
+import { clubs, matches, matchCustomizations, players, type FootballCompetitionId, type MatchEvent } from "../schema";
 import {
   calculateTeamStrength,
   MatchSimulator,
@@ -12,9 +12,13 @@ const awayTeam = alias(clubs, "away_team");
 
 export interface MatchView {
   id: number;
+  competition: FootballCompetitionId;
+  external_id: string | null;
   home_team_name: string;
   away_team_name: string;
   date: Date;
+  time_tbd: boolean;
+  postponed: boolean;
   match_log: MatchEvent[];
   played: boolean;
   home_score: number;
@@ -25,12 +29,23 @@ export interface MatchView {
 
 const OM_CLUB_NAME = "Olympique de Marseille";
 
+/**
+ * Matchs ouverts à la simulation, dans l'ordre du calendrier. La Coupe en est exclue : l'adversaire peut
+ * être un club amateur sur lequel aucune source ne donne de force ni d'effectif.
+ */
+const simulable = () =>
+  and(eq(matches.played, false), eq(matches.postponed, false), ne(matches.competition, "coupe"));
+
 function matchSelectFields() {
   return {
     id: matches.id,
+    competition: matches.competition,
+    external_id: matches.externalId,
     home_team_name: homeTeam.name,
     away_team_name: awayTeam.name,
     date: matches.date,
+    time_tbd: matches.timeTbd,
+    postponed: matches.postponed,
     match_log: matches.matchLog,
     played: matches.played,
     home_score: matches.homeScore,
@@ -69,14 +84,14 @@ export async function getMatchesByIds(
     .orderBy(desc(matches.date));
 }
 
-/** Matchs dont le coup d'envoi tombe dans [from, to[, du plus récent au plus ancien. */
+/** Matchs, hors reports, dont le coup d'envoi tombe dans [from, to[, du plus récent au plus ancien. */
 export async function getMatchesKickingOffBetween(
   db: ReturnType<typeof createDb>,
   from: Date,
   to: Date,
 ): Promise<MatchView[]> {
   return matchBaseQuery(db)
-    .where(and(gte(matches.date, from), lt(matches.date, to)))
+    .where(and(eq(matches.postponed, false), gte(matches.date, from), lt(matches.date, to)))
     .orderBy(desc(matches.date));
 }
 
@@ -84,7 +99,7 @@ export async function getFirstUnplayedMatch(
   db: ReturnType<typeof createDb>,
 ): Promise<MatchView | null> {
   const [row] = await matchBaseQuery(db)
-    .where(eq(matches.played, false))
+    .where(simulable())
     .orderBy(asc(matches.date))
     .limit(1);
 
@@ -96,7 +111,7 @@ export async function getUpcomingMatches(
   limit = 10,
 ): Promise<MatchView[]> {
   return matchBaseQuery(db)
-    .where(eq(matches.played, false))
+    .where(simulable())
     .orderBy(asc(matches.date))
     .limit(limit);
 }
@@ -109,7 +124,7 @@ export async function getNextOmMatch(
   const [row] = await matchBaseQuery(db)
     .where(
       and(
-        eq(matches.played, false),
+        simulable(),
         or(eq(homeTeam.name, OM_CLUB_NAME), eq(awayTeam.name, OM_CLUB_NAME)),
       ),
     )

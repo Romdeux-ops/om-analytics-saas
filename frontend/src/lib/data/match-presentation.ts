@@ -1,5 +1,6 @@
 import type { MatchView } from "@om/db";
-import { getLigue1Standings, getEuropaStandings } from "@/src/lib/data/competitions";
+import { getOmFixtures } from "@/src/lib/data/calendar";
+import { getCompetition, getLigue1Standings, getEuropaStandings } from "@/src/lib/data/competitions";
 import { getMatchForm, type TeamFormData } from "@/src/lib/data/team-form";
 import { getMatchLineups, withUsualFormation } from "@/src/lib/data/lineup";
 import type { CoachProfile } from "@/src/lib/data/coaches";
@@ -9,13 +10,15 @@ import { getLigue1HeadToHead } from "@/src/lib/data/head-to-head";
 import { composePreview, styleOf, type TeamSheet } from "@/src/lib/preview/compose";
 import { buildLeague, buildTeamProfile, tableOf, type SeasonMatch } from "@/src/lib/preview/season-stats";
 import { getUpcomingMatches } from "@/src/lib/data/matches";
+import { ordinal, withDe } from "@/src/lib/preview/names";
+import { stageLabel } from "@/src/lib/ui/fixture";
+import type { CompetitionId } from "@/src/lib/types/competition";
+import type { CalendarFixture } from "@/src/lib/types/fixture";
 import type { StandingRow } from "@/src/lib/types/standing";
 import type { MatchLineups, ProbableLineup } from "@/src/lib/types/lineup";
 import { resolveTeamName } from "@/src/lib/data/lineup";
 import { getSimulationModelParams } from "@/src/lib/data/simulation-model";
 import { buildSimulationModelData, modelSummary, type SimulationModelData } from "@/src/lib/simulation/model-input";
-
-export type CompetitionId = "ligue1" | "europa" | "coupe";
 
 export interface StadiumInfo {
   name: string;
@@ -56,7 +59,7 @@ const STADIUMS: Record<string, StadiumInfo> = {
 export function getStadiumInfo(homeTeam: string): StadiumInfo {
   const canonical = resolveTeamName(homeTeam);
   return STADIUMS[canonical] ?? {
-    name: `Stade de ${homeTeam}`,
+    name: "Stade à confirmer",
     city: homeTeam,
   };
 }
@@ -65,7 +68,10 @@ export interface MatchPresentationData {
   match: MatchView;
   competition: CompetitionId;
   competitionLabel: string;
-  matchday: number;
+  /** « J15 », « 32es de finale » ; vide si inconnu. */
+  stage: string;
+  /** Compétition d'où viennent forme et classement : la Ligue 1 pour un match de Coupe. */
+  statsLabel: string;
   stadium: StadiumInfo;
   homeStanding?: StandingRow;
   awayStanding?: StandingRow;
@@ -84,16 +90,14 @@ export interface MatchPresentationData {
   simulation?: SimulationModelData;
 }
 
-const EUROPA_TEAMS = new Set([
-  "Olympiacos",
-  "Beşiktaş",
-  "Sturm Graz",
-  "Leverkusen",
-  "Levski Sofia",
-  "Celta",
-  "Celtic",
-  "Anderlecht",
-]);
+/** Le match tel que publié par la source (journée, tour, stade), absent de la table `matches`. */
+async function findFixture(match: MatchView, home: string, away: string): Promise<CalendarFixture | undefined> {
+  const fixtures = await getOmFixtures(match.competition);
+  return (
+    (match.external_id ? fixtures.find((f) => f.externalId === match.external_id) : undefined) ??
+    fixtures.find((f) => resolveTeamName(f.homeTeam) === home && resolveTeamName(f.awayTeam) === away)
+  );
+}
 
 /** Compositions probables écrasées par celles enregistrées par le staff. */
 export function applyCustomLineup(
@@ -145,29 +149,14 @@ export async function getMatchPresentationData(
   const db = (await import("@/src/lib/db")).getDb();
   const { getMatchCustomization, getNextOmMatch, getFirstUnplayedMatch } = await import("@om/db");
 
-  // Détection de la compétition
-  const isEuropa = EUROPA_TEAMS.has(homeCanonical) || EUROPA_TEAMS.has(awayCanonical);
-  const competition: CompetitionId = isEuropa ? "europa" : "ligue1";
-  const competitionLabel = isEuropa ? "Europa League" : "Ligue 1";
-
-  // Déterminer la journée de compétition
-  let matchday = isEuropa ? 2 : 6;
-  try {
-    const { getAllOmFixtures } = await import("@/src/lib/data/calendar");
-    const allFixtures = await getAllOmFixtures();
-    const matchTime = new Date(match.date).getTime();
-    const foundFixture = allFixtures.find(
-      (f) =>
-        f.competition === competition &&
-        ((resolveTeamName(f.homeTeam) === homeCanonical && resolveTeamName(f.awayTeam) === awayCanonical) ||
-          Math.abs(new Date(f.date).getTime() - matchTime) < 48 * 3600 * 1000),
-    );
-    if (foundFixture) {
-      matchday = foundFixture.matchday;
-    }
-  } catch {
-    // Garde le matchday par défaut
-  }
+  const competition = match.competition;
+  const isEuropa = competition === "europa";
+  const isCup = competition === "coupe";
+  const competitionLabel = getCompetition(competition).label;
+  // La Coupe n'a ni classement ni statistiques propres : on s'appuie sur la saison de Ligue 1.
+  const statsLabel = isEuropa ? "Europa League" : "Ligue 1";
+  const fixture = await findFixture(match, homeCanonical, awayCanonical).catch(() => undefined);
+  const stage = fixture ? stageLabel(fixture) : "";
 
   // 1. Récupération concurrente de toutes les sources selon la compétition
   const [
@@ -208,7 +197,11 @@ export async function getMatchPresentationData(
     (s) => resolveTeamName(s.clubName) === awayCanonical || s.clubName.toLowerCase() === awayCanonical.toLowerCase(),
   );
 
-  const stadium = getStadiumInfo(homeCanonical);
+  // En Coupe, un club amateur reçoit souvent dans un autre stade que le sien.
+  const stadium: StadiumInfo =
+    isCup && fixture?.venue
+      ? { name: fixture.venue.name, city: fixture.venue.city ?? homeCanonical }
+      : getStadiumInfo(homeCanonical);
 
   // 2. Profils des équipes, calculés sur les matchs terminés avant le coup d'envoi
   const kickoff = new Date(match.date);
@@ -231,7 +224,7 @@ export async function getMatchPresentationData(
   const finalLineups = applyCustomLineup(probableLineups, customization?.customLineup);
   const overrides = readOverrides(customization?.customEditorial);
 
-  const isNextMatch = nextUnplayedMatch ? nextUnplayedMatch.id === match.id : true;
+  const isNextMatch = !isCup && !match.postponed && (nextUnplayedMatch ? nextUnplayedMatch.id === match.id : true);
 
   // 4. Modèle de prédiction : Ligue 1 uniquement. Hors Ligue 1 (Europe, coupe), aucune force
   // n'est estimée pour l'adversaire : on ne transmet rien et l'interface n'affiche aucune probabilité.
@@ -276,7 +269,10 @@ export async function getMatchPresentationData(
     // L'entraîneur du jour n'est pas forcément celui d'un match passé.
     coach: match.played ? null : coach.name,
     formation: coach.formation?.formation ?? null,
-    standing: match.played
+    // Pas de points en jeu en Coupe : les phrases sur l'écart au classement n'auraient pas de sens.
+    standing: isCup
+      ? null
+      : match.played
       ? table.find((row) => row.team === profile.team) ?? null
       : standing ? { rank: standing.rank, points: standing.points } : null,
     // Blessures et effectif sont ceux du jour : ils ne valent pas pour un match déjà joué.
@@ -299,9 +295,13 @@ export async function getMatchPresentationData(
     away: sheetOf(awayProfile, awayCoach, awayStanding, finalLineups?.away),
     league,
     headToHead,
-    competitionLabel,
+    competitionLabel: statsLabel,
+    eventLabel: competitionLabel,
+    occasion:
+      fixture && !fixture.round && !isCup && fixture.matchday > 0
+        ? `${ordinal(fixture.matchday, true)} journée ${withDe(competitionLabel)}`
+        : [competitionLabel, fixture?.round].filter(Boolean).join(", "),
     kickoff: kickoff.toISOString(),
-    matchday,
     stadium: stadium.name,
     daysAhead: match.played ? 0 : Math.max(0, Math.round((kickoff.getTime() - Date.now()) / DAY_MS)),
     model: model && { ...model.probabilities, expectedHome: model.expected.home, expectedAway: model.expected.away },
@@ -323,7 +323,8 @@ export async function getMatchPresentationData(
     match,
     competition,
     competitionLabel,
-    matchday,
+    stage,
+    statsLabel,
     stadium,
     homeStanding,
     awayStanding,

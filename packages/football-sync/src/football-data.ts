@@ -50,6 +50,9 @@ async function request<T>(path: string, token: string): Promise<T> {
 
 const teamName = (team: FdTeam) => canonicalTeamName(team.shortName, team.name, team.tla);
 
+/** Match reporté ou annulé : la date renvoyée n'est plus valable tant qu'une nouvelle n'est pas fixée. */
+const POSTPONED_STATUSES = new Set(["POSTPONED", "CANCELLED"]);
+
 /** Zones Ligue 1 : C1 (1-2), Europa League (4), Conference League (5), relégation (3 derniers). */
 function ligue1Zone(rank: number, total: number): SnapshotStandingZone | undefined {
   if (rank <= 2) return "champions-league";
@@ -76,12 +79,14 @@ export async function fetchLigue1(
     const played = (m.status === "FINISHED" || m.status === "AWARDED") && home !== null && away !== null;
     return {
       competition: "ligue1",
+      externalId: `football-data:${m.id}`,
       matchday: m.matchday ?? 0,
       homeTeam: teamName(m.homeTeam),
       awayTeam: teamName(m.awayTeam),
       date: toParisIso(m.utcDate),
       // SCHEDULED = date connue mais horaire non fixé ; TIMED = horaire confirmé.
       timeTbd: m.status === "SCHEDULED",
+      ...(POSTPONED_STATUSES.has(m.status) ? { postponed: true } : {}),
       played,
       ...(played ? { homeScore: home, awayScore: away } : {}),
     };

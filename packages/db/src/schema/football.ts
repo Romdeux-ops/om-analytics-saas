@@ -4,12 +4,20 @@ export type FootballCompetitionId = "ligue1" | "europa" | "coupe";
 
 export interface SnapshotFixture {
   competition: FootballCompetitionId;
+  /** Identifiant chez la source, préfixé. Absent des instantanés antérieurs à décembre 2026. */
+  externalId?: string;
   matchday: number;
+  /** Tour à élimination directe (« 32es de finale ») ; absent en championnat ou phase de ligue. */
+  round?: string;
+  /** Stade annoncé par la source, quand le lieu ne se déduit pas du club qui reçoit. */
+  venue?: { name: string; city?: string };
   homeTeam: string;
   awayTeam: string;
   /** ISO 8601 avec offset Europe/Paris */
   date: string;
   timeTbd: boolean;
+  /** Reporté (ou annulé) sans nouvelle date. */
+  postponed?: boolean;
   played: boolean;
   homeScore?: number;
   awayScore?: number;

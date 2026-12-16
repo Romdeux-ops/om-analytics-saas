@@ -9,7 +9,6 @@ import { canonicalTeamName } from "./teams";
 
 /**
  * API JSON publique (non officielle, sans clé) utilisée par espn.com.
- * L'hôte site.api.espn.com répond 403 hors navigateur : site.web.api.espn.com fonctionne.
  */
 const BASE_URL = "https://site.web.api.espn.com/apis";
 const OM_ESPN_ID = "176";
@@ -18,6 +17,21 @@ export const ESPN_LEAGUES = {
   europa: "uefa.europa",
   coupe: "fra.coupe_de_france",
 } as const;
+
+/** Tours à élimination directe, tels qu'ESPN les nomme dans `seasonType.name`. */
+const ROUND_LABELS: Record<string, string> = {
+  "Seventh Round": "7e tour",
+  "Eighth Round": "8e tour",
+  "Round of 64": "32es de finale",
+  "Round of 32": "16es de finale",
+  "Knockout Round Playoffs": "Barrages",
+  "Round of 16": "8es de finale",
+  Quarterfinals: "Quarts de finale",
+  Semifinals: "Demi-finales",
+  Final: "Finale",
+};
+
+const POSTPONED_STATUSES = new Set(["STATUS_POSTPONED", "STATUS_CANCELED"]);
 
 interface EspnTeam {
   displayName: string;
@@ -33,10 +47,12 @@ interface EspnCompetitor {
 interface EspnEvent {
   id: string;
   date: string;
-  seasonType?: { id: string };
+  season?: { year: number };
+  seasonType?: { id: string; name?: string };
   competitions: {
     timeValid?: boolean;
-    status: { type: { completed: boolean } };
+    status: { type: { completed: boolean; name?: string } };
+    venue?: { fullName?: string; address?: { city?: string } };
     competitors: EspnCompetitor[];
   }[];
 }
@@ -88,7 +104,10 @@ export async function fetchEspnFixtures(
   for (const schedule of schedules) {
     // ESPN renvoie la saison précédente tant que la nouvelle n'est pas ouverte (ex. Coupe de France).
     if (schedule.season?.year !== seasonYear) continue;
-    for (const event of schedule.events ?? []) events.set(event.id, event);
+    for (const event of schedule.events ?? []) {
+      if (event.season && event.season.year !== seasonYear) continue;
+      events.set(event.id, event);
+    }
   }
 
   // ESPN ne fournit pas de numéro de journée : on numérote chronologiquement par phase.
@@ -110,14 +129,21 @@ export async function fetchEspnFixtures(
       const awayScore = scoreOf(away);
       const played = comp.status.type.completed && homeScore !== null && awayScore !== null;
 
+      const round = ROUND_LABELS[event.seasonType?.name ?? ""];
+      const venue = comp.venue?.fullName;
+
       return [
         {
           competition,
+          externalId: `espn:${event.id}`,
           matchday,
+          ...(round ? { round } : {}),
+          ...(venue ? { venue: { name: venue, city: comp.venue?.address?.city } } : {}),
           homeTeam: teamName(home.team),
           awayTeam: teamName(away.team),
           date: toParisIso(event.date),
           timeTbd: comp.timeValid === false,
+          ...(POSTPONED_STATUSES.has(comp.status.type.name ?? "") ? { postponed: true } : {}),
           played,
           ...(played ? { homeScore: homeScore!, awayScore: awayScore! } : {}),
         },

@@ -112,12 +112,7 @@ CROSS JOIN (VALUES
 WHERE c.name = 'Paris Saint-Germain'
   AND NOT EXISTS (SELECT 1 FROM players pl WHERE pl.club_id = c.id AND pl.name = p.name);
 
-INSERT INTO matches (home_team_id, away_team_id, date, played)
-SELECT om.id, psg.id, now() + interval '1 day', false
-FROM clubs om, clubs psg
-WHERE om.name = 'Olympique de Marseille'
-  AND psg.name = 'Paris Saint-Germain'
-  AND NOT EXISTS (SELECT 1 FROM matches);
+-- Les matchs et les clubs adverses ne sont pas semés ici : `bun run football:sync` les crée depuis les sources.
 
 INSERT INTO rooms (name, slug, description)
 VALUES

@@ -13,8 +13,15 @@ function toMs(date: Date | string): number {
   return new Date(date).getTime();
 }
 
-export function hasKickedOff(kickoff: Date | string, now = Date.now()): boolean {
-  return now >= toMs(kickoff);
+/** Un match reporté garde son ancienne date en base : il n'a pas commencé pour autant. */
+export interface MatchTiming {
+  date: Date | string;
+  postponed: boolean;
+}
+
+/** Même règle que `match_has_kicked_off` en base. */
+export function hasKickedOff(match: MatchTiming, now = Date.now()): boolean {
+  return !match.postponed && now >= toMs(match.date);
 }
 
 export function ratingWindowBounds(kickoff: Date | string): { opensAt: Date; closesAt: Date } {
@@ -25,8 +32,10 @@ export function ratingWindowBounds(kickoff: Date | string): { opensAt: Date; clo
   };
 }
 
-export function ratingWindow(kickoff: Date | string, now = Date.now()): RatingWindow {
-  const { opensAt, closesAt } = ratingWindowBounds(kickoff);
+/** Même règle que `rating_window_open` en base. */
+export function ratingWindow(match: MatchTiming, now = Date.now()): RatingWindow {
+  if (match.postponed) return "upcoming";
+  const { opensAt, closesAt } = ratingWindowBounds(match.date);
   if (now < opensAt.getTime()) return "upcoming";
   if (now < closesAt.getTime()) return "open";
   return "closed";

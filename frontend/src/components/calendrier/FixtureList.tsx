@@ -1,4 +1,5 @@
 import { FixtureRow } from "@/src/components/calendrier/FixtureRow";
+import { DataFreshness } from "@/src/components/ui/DataFreshness";
 import type { CalendarFixture } from "@/src/lib/types/fixture";
 import { formatSeason } from "@om/db/season";
 
@@ -43,6 +44,7 @@ export function FixtureList({
   note,
 }: FixtureListProps) {
   const groups = groupByMonth(fixtures);
+  const competitions = [...new Set(fixtures.map((f) => f.competition))];
 
   return (
     <section className="flex flex-col">
@@ -50,7 +52,7 @@ export function FixtureList({
         <h2 className="display text-4xl text-ink md:text-6xl">
           {title} <span className="text-accent-text">{season}</span>
         </h2>
-        <span className="label border border-ink bg-ink px-2 py-1 text-paper">{fixtures.length} matchs</span>
+        <span className="label border border-ink bg-ink px-2 py-1 text-paper">{fixtures.length} match{fixtures.length > 1 ? "s" : ""}</span>
       </div>
 
       {note && <p className="editorial mb-8 max-w-2xl text-xl leading-snug text-ink/70">{note}</p>}
@@ -70,7 +72,7 @@ export function FixtureList({
             </h3>
             <ul className="space-y-2">
               {monthFixtures.map((fixture) => (
-                <li key={`${fixture.competition}-${fixture.matchday}-${fixture.date}`}>
+                <li key={fixture.externalId ?? `${fixture.competition}-${fixture.matchday}-${fixture.date}`}>
                   <FixtureRow fixture={fixture} showCompetition={showCompetition} />
                 </li>
               ))}
@@ -79,9 +81,12 @@ export function FixtureList({
         ))}
       </div>
 
-      <p className="label mt-10 border-t border-ink pt-3 text-ink/50">
-        {fixtures.length} rencontres · Données officielles
-      </p>
+      <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-ink pt-3">
+        <p className="label text-ink/50">
+          {fixtures.length} rencontre{fixtures.length > 1 ? "s" : ""}
+        </p>
+        <DataFreshness competitions={competitions} />
+      </div>
     </section>
   );
 }

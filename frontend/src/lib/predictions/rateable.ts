@@ -12,18 +12,22 @@ export function normalizePlayerName(name: string): string {
     .trim();
 }
 
-function omSide(lineups: MatchLineups): { teamName: string; lineup: ProbableLineup } | null {
+export interface OmSide {
+  teamName: string;
+  lineup: ProbableLineup;
+}
+
+export function omSideOf(lineups: MatchLineups): OmSide | null {
   if (isOmTeam(lineups.homeTeam)) return { teamName: lineups.homeTeam, lineup: lineups.home };
   if (isOmTeam(lineups.awayTeam)) return { teamName: lineups.awayTeam, lineup: lineups.away };
   return null;
 }
 
 /** Joueurs OM notables : titulaires de la composition retenue, puis remplaçants. */
-export function rateablePlayersFromLineups(lineups: MatchLineups | null): {
+export function rateablePlayersOf(side: OmSide | null): {
   teamName: string | null;
   players: RateablePlayer[];
 } {
-  const side = lineups ? omSide(lineups) : null;
   if (!side) return { teamName: null, players: [] };
 
   const seen = new Set<string>();

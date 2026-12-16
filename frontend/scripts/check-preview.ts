@@ -51,7 +51,7 @@ const sheet = (team: string, extra: Partial<TeamSheet> = {}): TeamSheet => {
   return { profile: buildTeamProfile(season, team, end), absents: [], shortRest: null, coach: `Coach ${team}`, formation: "4-3-3", standing: row, squad: [], ...extra };
 };
 const input = (home: TeamSheet, away: TeamSheet, extra: Partial<ComposeInput> = {}): ComposeInput => ({
-  home, away, league, headToHead: [], competitionLabel: "Ligue 1", kickoff: end.toISOString(), matchday: 19, stadium: "Stade", daysAhead: 2, model: null, ...extra,
+  home, away, league, headToHead: [], competitionLabel: "Ligue 1", kickoff: end.toISOString(), occasion: "19e journée de Ligue 1", eventLabel: "Ligue 1", stadium: "Stade", daysAhead: 2, model: null, ...extra,
 });
 
 const previews = TEAMS.slice(1).map((t) => composePreview(input(sheet(t), sheet("Marseille"))));

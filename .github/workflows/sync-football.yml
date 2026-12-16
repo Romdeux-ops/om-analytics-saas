@@ -2,10 +2,11 @@ name: Sync football data
 
 on:
   schedule:
-    # Horaires en UTC : toutes les 30 min de 14h à 1h (heure de Paris), créneaux des matchs.
-    - cron: "*/30 12-23 * * *"
-    # Toutes les heures de 8h à 13h (heure de Paris) : horaires fixés, reports.
-    - cron: "0 6-11 * * *"
+    # Filet de secours : Supabase Cron déclenche ce workflow à l'heure (docs/synchro-football.md).
+    # Décalé du début d'heure, où GitHub retarde ou abandonne le plus de planifications.
+    # Horaires en UTC : toutes les 30 min sur les créneaux des matchs, toutes les heures le matin.
+    - cron: "17,47 12-23 * * *"
+    - cron: "17 6-11 * * *"
   workflow_dispatch:
 
 concurrency:

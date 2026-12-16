@@ -92,7 +92,7 @@ om-analytics-saas/
 - **Base de Données & ORM** : [PostgreSQL](https://www.postgresql.org/), [Supabase](https://supabase.com/), [Drizzle ORM](https://orm.drizzle.team/)
 - **Gestionnaire de Paquets & Runtime** : [Bun](https://bun.sh/)
 - **APIs & Données Externes** : Football-Data.org API, ESPN API, flux d'actualités sportives
-- **Automatisation & CI/CD** : GitHub Actions (CRON de synchronisation des matchs et revues de presse)
+- **Automatisation & CI/CD** : GitHub Actions, déclenché à l'heure par Supabase Cron ([fonctionnement de la synchro](docs/synchro-football.md))
 
 ---
 
@@ -176,6 +176,7 @@ L'application sera accessible sur [http://localhost:3000](http://localhost:3000)
 | `bun run db:push` | Applique le schéma Drizzle directement sur la base |
 | `bun run db:studio` | Ouvre Drizzle Studio pour explorer la base de données |
 | `bun run football:sync` | Synchronise les données de football (matchs, clubs, classement) |
+| `bun run matches:check-sync` | Contrôle la synchro des matchs (dates, reports, Coupe) sur une base embarquée |
 | `bun run football:sync:press` | Synchronise et filtre les actualités de presse |
 
 ---

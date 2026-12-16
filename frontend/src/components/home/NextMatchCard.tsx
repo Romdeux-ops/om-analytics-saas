@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MatchCountdown } from "@/src/components/home/MatchCountdown";
 import { getNextOmFixture } from "@/src/lib/data/calendar";
 import { getCompetition } from "@/src/lib/data/competitions";
+import { joinLabels, stageLabel } from "@/src/lib/ui/fixture";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 import { cn } from "@/src/lib/ui/cn";
 
@@ -47,7 +48,7 @@ export async function NextMatchCard() {
           <span className="text-accent-text">01</span> — Prochain match
         </p>
         <p className="label text-ink/60">
-          {competition.label} · J{fixture.matchday} · {isHome ? "Domicile" : "Extérieur"}
+          {joinLabels(competition.label, stageLabel(fixture), isHome ? "Domicile" : "Extérieur")}
         </p>
       </div>
 
@@ -68,7 +69,9 @@ export async function NextMatchCard() {
         <div className="border-r border-ink py-3 pr-3">
           <dt className="label text-ink/60">Lieu</dt>
           <dd className="mt-1 text-sm font-bold uppercase">
-            {isHome ? "Orange Vélodrome" : `Chez ${shortTeamName(fixture.homeTeam)}`}
+            {isHome
+              ? "Orange Vélodrome"
+              : (fixture.competition === "coupe" && fixture.venue?.name) || `Chez ${shortTeamName(fixture.homeTeam)}`}
           </dd>
         </div>
         <div className="py-3 pl-3 md:border-r md:border-ink md:pr-3">

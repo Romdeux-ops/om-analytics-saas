@@ -45,39 +45,42 @@ export const TeamFormSection = memo(function TeamFormSection({
         <TeamFormColumn teamName={awayShort} canonical={awayTeamName} form={awayForm} isHome={false} isEuropa={isEuropa} />
       </div>
 
-      <div className="mt-8 border-t-[6px] border-ink">
-        <p className="label border-b border-ink py-2 text-ink/60">Face-à-face statistique en {compLabel}</p>
-        <div className="grid grid-cols-2 sm:grid-cols-4">
-          <StatComparisonItem
-            label={isEuropa ? "Points pris" : "Points (sur 15)"}
-            homeVal={homeForm.points}
-            awayVal={awayForm.points}
-            homeLead={homeForm.points > awayForm.points}
-            awayLead={awayForm.points > homeForm.points}
-          />
-          <StatComparisonItem
-            label="Bilan V-N-D"
-            homeVal={`${homeForm.wins}-${homeForm.draws}-${homeForm.losses}`}
-            awayVal={`${awayForm.wins}-${awayForm.draws}-${awayForm.losses}`}
-            homeLead={homeForm.wins > awayForm.wins}
-            awayLead={awayForm.wins > homeForm.wins}
-          />
-          <StatComparisonItem
-            label="Buts marqués"
-            homeVal={homeForm.goalsFor}
-            awayVal={awayForm.goalsFor}
-            homeLead={homeForm.goalsFor > awayForm.goalsFor}
-            awayLead={awayForm.goalsFor > homeForm.goalsFor}
-          />
-          <StatComparisonItem
-            label="Diff. de buts"
-            homeVal={homeForm.goalDiff > 0 ? `+${homeForm.goalDiff}` : `${homeForm.goalDiff}`}
-            awayVal={awayForm.goalDiff > 0 ? `+${awayForm.goalDiff}` : `${awayForm.goalDiff}`}
-            homeLead={homeForm.goalDiff > awayForm.goalDiff}
-            awayLead={awayForm.goalDiff > homeForm.goalDiff}
-          />
+      {/* Un club sans match suivi (amateur en Coupe) n'a pas « 0 but » : il n'a pas de chiffres. */}
+      {homeForm.matches.length > 0 && awayForm.matches.length > 0 && (
+        <div className="mt-8 border-t-[6px] border-ink">
+          <p className="label border-b border-ink py-2 text-ink/60">Face-à-face statistique en {compLabel}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4">
+            <StatComparisonItem
+              label={isEuropa ? "Points pris" : "Points (sur 15)"}
+              homeVal={homeForm.points}
+              awayVal={awayForm.points}
+              homeLead={homeForm.points > awayForm.points}
+              awayLead={awayForm.points > homeForm.points}
+            />
+            <StatComparisonItem
+              label="Bilan V-N-D"
+              homeVal={`${homeForm.wins}-${homeForm.draws}-${homeForm.losses}`}
+              awayVal={`${awayForm.wins}-${awayForm.draws}-${awayForm.losses}`}
+              homeLead={homeForm.wins > awayForm.wins}
+              awayLead={awayForm.wins > homeForm.wins}
+            />
+            <StatComparisonItem
+              label="Buts marqués"
+              homeVal={homeForm.goalsFor}
+              awayVal={awayForm.goalsFor}
+              homeLead={homeForm.goalsFor > awayForm.goalsFor}
+              awayLead={awayForm.goalsFor > homeForm.goalsFor}
+            />
+            <StatComparisonItem
+              label="Diff. de buts"
+              homeVal={homeForm.goalDiff > 0 ? `+${homeForm.goalDiff}` : `${homeForm.goalDiff}`}
+              awayVal={awayForm.goalDiff > 0 ? `+${awayForm.goalDiff}` : `${awayForm.goalDiff}`}
+              homeLead={homeForm.goalDiff > awayForm.goalDiff}
+              awayLead={awayForm.goalDiff > homeForm.goalDiff}
+            />
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 });
@@ -116,7 +119,7 @@ function TeamFormColumn({
         </div>
       </div>
       <p className="label mt-2 border-b border-ink pb-2 text-ink/60">
-        {form.wins}V {form.draws}N {form.losses}D · {pointsText}
+        {form.matches.length > 0 ? `${form.wins}V ${form.draws}N ${form.losses}D · ${pointsText}` : "Pas de données"}
       </p>
 
       <ul>
@@ -124,7 +127,7 @@ function TeamFormColumn({
           <li className="editorial py-6 text-lg text-ink/60">
             {isEuropa
               ? "Aucun match d'Europa League enregistré pour le moment."
-              : "Aucun match de Ligue 1 enregistré pour le moment."}
+              : "Aucun match de Ligue 1 cette saison."}
           </li>
         ) : (
           form.matches.map((m) => <MatchHistoryRow key={m.id} match={m} />)

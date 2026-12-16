@@ -26,7 +26,7 @@ export async function savePredictionAction(
 
   const match = await getMatch(String(matchId));
   if (!match) return { ok: false, error: "Match introuvable." };
-  if (hasKickedOff(match.date)) {
+  if (hasKickedOff(match)) {
     return { ok: false, error: "Les pronos sont clos : le match a commencé." };
   }
 
@@ -68,7 +68,7 @@ export async function submitRatingsAction(
   const match = await getMatch(String(matchId));
   if (!match) return { ok: false, error: "Match introuvable." };
 
-  const window = ratingWindow(match.date);
+  const window = ratingWindow(match);
   if (window === "upcoming") return { ok: false, error: "Les notes ouvrent 2 h après le coup d'envoi." };
   if (window === "closed") return { ok: false, error: "Les notes de ce match sont closes." };
 

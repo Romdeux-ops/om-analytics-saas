@@ -5,13 +5,12 @@ import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 
 const PARIS_TZ = "Europe/Paris";
 
-function formatTickerDate(iso: string) {
+function formatTickerDate(iso: string, timeTbd: boolean) {
   return new Intl.DateTimeFormat("fr-FR", {
     weekday: "short",
     day: "2-digit",
     month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
+    ...(timeTbd ? {} : ({ hour: "2-digit", minute: "2-digit" } as const)),
     timeZone: PARIS_TZ,
   }).format(new Date(iso));
 }
@@ -19,7 +18,7 @@ function formatTickerDate(iso: string) {
 export async function MatchTicker() {
   const [fixtures, standings] = await Promise.all([getAllOmFixtures(), getStandings()]);
   const played = fixtures.filter((f) => f.played).slice(-3).reverse();
-  const next = fixtures.find((f) => !f.played);
+  const next = fixtures.find((f) => !f.played && !f.postponed);
   const om = standings.find((row) => row.isOm);
 
   const items: { key: string; label: string; value: string; live?: boolean }[] = [];
@@ -28,7 +27,7 @@ export async function MatchTicker() {
     items.push({
       key: "next",
       label: "Prochain",
-      value: `${shortTeamName(next.homeTeam)} – ${shortTeamName(next.awayTeam)} · ${getCompetition(next.competition).shortLabel} · ${formatTickerDate(next.date)}`,
+      value: `${shortTeamName(next.homeTeam)} – ${shortTeamName(next.awayTeam)} · ${getCompetition(next.competition).shortLabel} · ${formatTickerDate(next.date, next.timeTbd)}`,
       live: true,
     });
   }

@@ -466,7 +466,7 @@ function LiveMatch({
           />
         </section>
         <section className="space-y-4 lg:col-span-5 lg:pl-8">
-          <SectionTitle title="Multiplex" aside={`Journée ${data.matchday}`} />
+          <SectionTitle title="Multiplex" aside={data.stage} />
           <Multiplex cards={allCards} selected={selectedFixture} onSelect={setSelectedFixture} clockLabel={shortClock} source={multiplexSource} />
           {multiplexCards.length > 0 && <MultiplexFeed entries={multiplexFeed} started={started} />}
         </section>

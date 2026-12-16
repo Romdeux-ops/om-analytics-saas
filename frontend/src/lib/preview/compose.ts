@@ -1,5 +1,5 @@
 /** Mise en texte de l'avant-match à partir des chiffres. Aucune phrase n'avance un fait absent des données. */
-import { capitalize, clubForms, clubLabel, decimal, joinList, longDate, ordinal, plural, withDe } from "./names";
+import { capitalize, clubForms, clubLabel, decimal, joinList, longDate, ordinal, plural } from "./names";
 import { pickKeys, restSentence, samePlayer, scoreKeys, type HeadToHeadMatch, type MatchContext, type MatchKey, type TeamContext } from "./insights";
 import { rankOn, streak, type MetricRank, type TeamProfile } from "./season-stats";
 import { fullTeamName } from "@/src/lib/ui/teams";
@@ -46,7 +46,10 @@ export interface TeamSheet extends TeamContext {
 export interface ComposeInput extends MatchContext {
   home: TeamSheet;
   away: TeamSheet;
-  matchday: number;
+  /** « 15e journée de Ligue 1 », « Coupe de France, 32es de finale ». */
+  occasion: string;
+  /** Compétition du match ; `competitionLabel` est celle des statistiques (le championnat, pour la Coupe). */
+  eventLabel: string;
   stadium: string;
   /** Jours entre les données et le coup d'envoi : au-delà de 10, l'enjeu comptable n'a pas encore de sens. */
   daysAhead: number;
@@ -99,11 +102,11 @@ function headlineOf(input: ComposeInput): string {
   }
 
   options.sort((a, b) => b.score - a.score);
-  return options[0]?.text ?? `${pair}, ${ordinal(input.matchday, true)} journée ${withDe(input.competitionLabel)}`;
+  return options[0]?.text ?? `${pair}, ${input.occasion}`;
 }
 
-function subheadlineOf({ home, away, matchday, competitionLabel, stadium }: ComposeInput): string {
-  const intro = `${ordinal(matchday, true)} journée ${withDe(competitionLabel)}, ${stadium}.`;
+function subheadlineOf({ home, away, occasion, stadium }: ComposeInput): string {
+  const intro = `${occasion}, ${stadium}.`;
   if (!home.standing || !away.standing) return intro;
   const H = capitalize(clubForms(home.profile.team).name);
   const A = clubForms(away.profile.team).name;
@@ -129,7 +132,7 @@ function formSentence(p: TeamProfile): string | null {
 }
 
 function stakes(input: ComposeInput, withRest: boolean): string {
-  const { home, away, competitionLabel } = input;
+  const { home, away, eventLabel } = input;
   const H = clubForms(home.profile.team);
   const A = clubForms(away.profile.team);
   const out: string[] = [];
@@ -146,7 +149,7 @@ function stakes(input: ComposeInput, withRest: boolean): string {
     else if (gap === 3) out.push(`Une victoire permettrait ${behindForms.a} de revenir à hauteur ${aheadForms.de}.`);
     else out.push(`${capitalize(aheadForms.name)} compte ${gap} points d'avance.`);
   } else {
-    out.push(`${capitalize(H.name)} reçoit ${A.name} en ${competitionLabel}.`);
+    out.push(`${capitalize(H.name)} reçoit ${A.name} en ${eventLabel}.`);
   }
   for (const t of [home, away]) {
     const sentence = formSentence(t.profile);

@@ -93,7 +93,7 @@ export async function getAllOmFixtures(): Promise<readonly CalendarFixture[]> {
   return lists.flat().sort(byDate);
 }
 
-/** Premier match non joué, toutes compétitions confondues, trié par date. */
+/** Premier match non joué et non reporté, toutes compétitions confondues, trié par date. */
 export async function getNextOmFixture(): Promise<CalendarFixture | null> {
-  return (await getAllOmFixtures()).find((f) => !f.played) ?? null;
+  return (await getAllOmFixtures()).find((f) => !f.played && !f.postponed) ?? null;
 }

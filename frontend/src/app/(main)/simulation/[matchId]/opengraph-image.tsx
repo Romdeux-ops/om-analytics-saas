@@ -22,7 +22,7 @@ export default async function MatchOpengraphImage({ params }: { params: Promise<
     away: shortTeamName(match.away_team_name),
     footer: match.played
       ? `Score final · ${match.home_score} – ${match.away_score}`
-      : formatKickoff(new Date(match.date)),
+      : formatKickoff(new Date(match.date), match.time_tbd),
   };
 
   return new ImageResponse(<MatchCard {...card} />, await ogOptions(size, Object.values(card)));

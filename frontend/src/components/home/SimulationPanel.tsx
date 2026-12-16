@@ -1,28 +1,17 @@
 import Link from "next/link";
 import { getUpcomingMatches } from "@/src/lib/data/matches";
 import { fullTeamName, isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
+import { formatKickoffLong } from "@/src/lib/ui/fixture";
 import { cn } from "@/src/lib/ui/cn";
 import type { MatchView } from "@/src/lib/types/match";
 
 const PARIS_TZ = "Europe/Paris";
 
-function formatFullDate(date: Date) {
-  return new Intl.DateTimeFormat("fr-FR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: PARIS_TZ,
-  }).format(date);
-}
-
-function formatShortDate(date: Date) {
+function formatShortDate(date: Date, timeTbd: boolean) {
   return new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
+    ...(timeTbd ? {} : ({ hour: "2-digit", minute: "2-digit" } as const)),
     timeZone: PARIS_TZ,
   }).format(date);
 }
@@ -32,13 +21,12 @@ function formatShortDate(date: Date) {
  * Seul ce match dispose de l'accès à la simulation.
  */
 function FeaturedMatchBanner({ match }: { match: MatchView }) {
-  const matchDate = new Date(match.date);
-
   return (
     <Link href={`/simulation/${match.id}`} prefetch className="group block">
       <p className="label flex items-center gap-2 text-paper/60">
         <span className="pulse-dot text-accent-inverse" aria-hidden="true" />
-        Seul match ouvert à la simulation · <span className="capitalize">{formatFullDate(matchDate)}</span>
+        Seul match ouvert à la simulation ·{" "}
+        <span>{formatKickoffLong(match.date, match.time_tbd)}</span>
       </p>
 
       <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-end gap-3 md:gap-8">
@@ -91,7 +79,7 @@ function LockedMatchRow({ match, index }: { match: MatchView; index: number }) {
       </p>
       <span className="flex items-center gap-3">
         <span className="hidden text-[11px] tabular text-paper/50 sm:inline">
-          {formatShortDate(new Date(match.date))}
+          {formatShortDate(new Date(match.date), match.time_tbd)}
         </span>
         <span className="label border border-paper/30 px-1.5 py-0.5 text-paper/50">Verrouillé</span>
       </span>

@@ -7,14 +7,16 @@ import {
 } from "@om/db";
 import { getAuthUser } from "@/src/lib/auth/session";
 import { getAllOmFixtures } from "@/src/lib/data/calendar";
-import { getMatchLineups, resolveTeamName } from "@/src/lib/data/lineup";
+import { getCompetition } from "@/src/lib/data/competitions";
+import { getMatchLineups, getProbableLineup, resolveTeamName } from "@/src/lib/data/lineup";
 import { applyCustomLineup } from "@/src/lib/data/match-presentation";
 import { getDb } from "@/src/lib/db";
 import { createClient } from "@/src/lib/supabase/server";
 import { createPublicClient } from "@/src/lib/supabase/public";
 import type { MatchLineups } from "@/src/lib/types/lineup";
+import { isOmTeam } from "@/src/lib/ui/teams";
 import { LEADERBOARD_SIZE, RATING_CLOSES_AFTER_MS, RATING_OPENS_AFTER_MS } from "./constants";
-import { normalizePlayerName, rateablePlayersFromLineups } from "./rateable";
+import { normalizePlayerName, omSideOf, rateablePlayersOf, type OmSide } from "./rateable";
 import type {
   FanSeasonRating,
   LeaderboardEntry,
@@ -33,7 +35,7 @@ import { hasKickedOff, ratingWindow, ratingWindowBounds, seasonStart } from "./w
 
 const HOUR = 60 * 60 * 1000;
 
-type ResultLookup = (homeTeam: string, awayTeam: string) => Scoreline | null;
+type ResultLookup = (match: MatchView) => Scoreline | null;
 
 /** Résultats réels issus des snapshots football (le score de `matches` peut être simulé). */
 async function buildResultLookup(): Promise<ResultLookup> {
@@ -41,14 +43,19 @@ async function buildResultLookup(): Promise<ResultLookup> {
   const results = new Map<string, Scoreline>();
   for (const f of fixtures) {
     if (!f.played || f.homeScore == null || f.awayScore == null) continue;
-    results.set(`${resolveTeamName(f.homeTeam)}|${resolveTeamName(f.awayTeam)}`, {
-      home: f.homeScore,
-      away: f.awayScore,
-    });
+    const score = { home: f.homeScore, away: f.awayScore };
+    if (f.externalId) results.set(f.externalId, score);
+    else results.set(teamsKey(f.competition, f.homeTeam, f.awayTeam), score);
   }
-  return (homeTeam, awayTeam) =>
-    results.get(`${resolveTeamName(homeTeam)}|${resolveTeamName(awayTeam)}`) ?? null;
+  return (match) =>
+    (match.external_id ? results.get(match.external_id) : undefined) ??
+    results.get(teamsKey(match.competition, match.home_team_name, match.away_team_name)) ??
+    null;
 }
+
+/** Repli tant que les données en cache datent d'avant les identifiants : l'affiche, dans sa compétition. */
+const teamsKey = (competition: string, home: string, away: string) =>
+  `${competition}|${resolveTeamName(home)}|${resolveTeamName(away)}`;
 
 function warn(scope: string, error: { message: string } | null | undefined) {
   if (error) console.warn(`[predictions] ${scope} :`, error.message);
@@ -84,7 +91,7 @@ export async function getMatchPredictionData(
   userId: string | undefined,
 ): Promise<MatchPredictionData> {
   const supabase = await createClient();
-  const kickedOff = hasKickedOff(match.date);
+  const kickedOff = hasKickedOff(match);
 
   const [mineRes, distributionRes, lookup] = await Promise.all([
     userId
@@ -105,13 +112,16 @@ export async function getMatchPredictionData(
   const mine = mineRes?.data;
   return {
     matchId: match.id,
+    competitionLabel: getCompetition(match.competition).label,
     homeTeam: match.home_team_name,
     awayTeam: match.away_team_name,
     kickoff: new Date(match.date).toISOString(),
+    timeTbd: match.time_tbd,
+    postponed: match.postponed,
     isOpen: !kickedOff,
     mine: mine ? { home: mine.home_score, away: mine.away_score, points: mine.points } : null,
     distribution: toDistribution((distributionRes?.data as DistributionRow[] | null)?.[0]),
-    result: lookup?.(match.home_team_name, match.away_team_name) ?? null,
+    result: lookup?.(match) ?? null,
   };
 }
 
@@ -120,9 +130,9 @@ export async function getMatchRatingsData(
   lineups: MatchLineups | null,
   userId: string | undefined,
 ): Promise<MatchRatingsData> {
-  const window = ratingWindow(match.date);
+  const window = ratingWindow(match);
   const { opensAt, closesAt } = ratingWindowBounds(match.date);
-  const { teamName, players } = rateablePlayersFromLineups(lineups);
+  const { teamName, players } = rateablePlayersOf(await omSideFor(match, lineups));
 
   const base: MatchRatingsData = {
     matchId: match.id,
@@ -191,6 +201,18 @@ export async function getMatchCommunityData(
   return { prediction, ratings };
 }
 
+/**
+ * Composition de l'OM, même quand celle de l'adversaire est introuvable (club amateur en Coupe) :
+ * seuls les joueurs de l'OM sont notés.
+ */
+async function omSideFor(match: MatchView, lineups: MatchLineups | null): Promise<OmSide | null> {
+  if (lineups) return omSideOf(lineups);
+  const teamName = [match.home_team_name, match.away_team_name].find(isOmTeam);
+  if (!teamName) return null;
+  const lineup = await getProbableLineup(teamName).catch(() => null);
+  return lineup && { teamName, lineup };
+}
+
 /** Joueurs notables d'un match, recalculés côté serveur pour valider un vote. */
 export async function getRateablePlayers(match: MatchView): Promise<RateablePlayer[]> {
   const [lineups, customization] = await Promise.all([
@@ -199,7 +221,7 @@ export async function getRateablePlayers(match: MatchView): Promise<RateablePlay
     ),
     getMatchCustomization(getDb(), match.id).catch(() => null),
   ]);
-  return rateablePlayersFromLineups(applyCustomLineup(lineups, customization?.customLineup)).players;
+  return rateablePlayersOf(await omSideFor(match, applyCustomLineup(lineups, customization?.customLineup))).players;
 }
 
 export async function getLeaderboard(limit = LEADERBOARD_SIZE): Promise<LeaderboardEntry[]> {
@@ -263,7 +285,7 @@ export async function getPredictionHistory(userId: string): Promise<PredictionHi
           awayTeam: m.away_team_name,
           kickoff: new Date(m.date).toISOString(),
           prediction: { home: p.home_score, away: p.away_score, points: p.points },
-          result: hasKickedOff(m.date) ? lookup(m.home_team_name, m.away_team_name) : null,
+          result: hasKickedOff(m) ? lookup(m) : null,
         },
       ];
     });
