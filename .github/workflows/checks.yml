@@ -55,10 +55,9 @@ jobs:
           bun run scripts/check-freshness.ts
           bun run scripts/check-preview.ts
 
-      # Le build pré-rend des pages qui créent un client Supabase : il lui faut une URL et une clé
-      # publiques, même factices. Sans DATABASE_URL, les pages retombent sur leurs données de secours.
-      - name: Build
-        run: bun run build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+      # Compilation seule (serveur et client), sans pré-rendu : les pages lisent la base au pré-rendu,
+      # et la CI n'en a pas. Sans cache .next, /effectif échouait faute de DATABASE_URL.
+      # Option encore « expérimentale » de Next.js : à revoir si une mise à jour la retire.
+      - name: Build (compilation)
+        working-directory: frontend
+        run: bunx next build --experimental-build-mode=compile
