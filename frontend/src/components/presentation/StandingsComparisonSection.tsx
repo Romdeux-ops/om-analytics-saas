@@ -51,14 +51,18 @@ export const StandingsComparisonSection = memo(function StandingsComparisonSecti
         subtitle={
           isEuropa
             ? "Phase de ligue UEFA (36 clubs) · position officielle"
-            : "Position officielle, points et bilan des deux clubs"
+            : competition === "coupe"
+              ? "En championnat, cette saison"
+              : "Position officielle, points et bilan des deux clubs"
         }
         action={gap !== null ? <span className="bg-ink px-2 py-1 text-paper">Écart : {gap} pt{gap > 1 ? "s" : ""}</span> : undefined}
       />
 
       {!homeStanding || !awayStanding ? (
         <p className="editorial py-6 text-lg text-ink/60">
-          Données de classement non disponibles pour {!homeStanding ? homeShort : awayShort}.
+          {competition === "coupe"
+            ? `${!homeStanding ? homeShort : awayShort} ne joue pas en Ligue 1 : pas de comparaison possible.`
+            : `Données de classement non disponibles pour ${!homeStanding ? homeShort : awayShort}.`}
         </p>
       ) : (
         <>

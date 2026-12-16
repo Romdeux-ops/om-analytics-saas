@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { getNextOmFixture } from "@/src/lib/data/calendar";
 import { getCompetition } from "@/src/lib/data/competitions";
 import { DefaultCard, MatchCard, OG_SIZE, formatKickoff, ogOptions } from "@/src/lib/og";
+import { joinLabels, stageLabel } from "@/src/lib/ui/fixture";
 import { shortTeamName } from "@/src/lib/ui/teams";
 
 export const alt = "OM Analytics — le prochain match de l'Olympique de Marseille";
@@ -18,9 +19,8 @@ export default async function OpengraphImage() {
   }
 
   const competition = getCompetition(fixture.competition).label;
-  const matchday = fixture.matchday > 0 ? ` · J${fixture.matchday}` : "";
   const card = {
-    kicker: `Prochain match · ${competition}${matchday}`,
+    kicker: joinLabels("Prochain match", competition, stageLabel(fixture)),
     home: shortTeamName(fixture.homeTeam),
     away: shortTeamName(fixture.awayTeam),
     footer: formatKickoff(new Date(fixture.date), fixture.timeTbd),

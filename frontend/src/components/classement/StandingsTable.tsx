@@ -6,6 +6,8 @@ import {
   ZoneBar,
   ZONE_META,
 } from "@/src/components/classement/standing-cells";
+import { DataFreshness } from "@/src/components/ui/DataFreshness";
+import type { CompetitionId } from "@/src/lib/types/competition";
 import { fullTeamName } from "@/src/lib/ui/teams";
 import { cn } from "@/src/lib/ui/cn";
 import type { StandingRow, StandingZone } from "@/src/lib/types/standing";
@@ -66,9 +68,10 @@ interface StandingsTableProps {
   title: string;
   season: string;
   badgeLabel: string;
+  competition: CompetitionId;
 }
 
-export function StandingsTable({ standings, title, season, badgeLabel }: StandingsTableProps) {
+export function StandingsTable({ standings, title, season, badgeLabel, competition }: StandingsTableProps) {
   return (
     <section className="flex flex-col">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -108,6 +111,7 @@ export function StandingsTable({ standings, title, season, badgeLabel }: Standin
         <ZoneLegend standings={standings} />
         <p className="label text-ink/50">{standings.length} clubs</p>
       </div>
+      <DataFreshness competitions={[competition]} className="mt-3" />
     </section>
   );
 }

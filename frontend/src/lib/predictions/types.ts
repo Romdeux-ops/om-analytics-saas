@@ -19,10 +19,15 @@ export interface UserPrediction extends Scoreline {
 
 export interface MatchPredictionData {
   matchId: number;
+  competitionLabel: string;
   homeTeam: string;
   awayTeam: string;
   /** ISO 8601 */
   kickoff: string;
+  /** Horaire pas encore fixé : la clôture affichée est provisoire. */
+  timeTbd: boolean;
+  /** Reporté sans nouvelle date. */
+  postponed: boolean;
   /** Évalué côté serveur au rendu ; l'action refait la vérification. */
   isOpen: boolean;
   mine: UserPrediction | null;

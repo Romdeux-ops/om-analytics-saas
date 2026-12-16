@@ -6,6 +6,7 @@ import {
   TeamCell,
   ZoneBar,
 } from "@/src/components/classement/standing-cells";
+import { DataFreshness } from "@/src/components/ui/DataFreshness";
 import { getStandings, standingsAroundOm } from "@/src/lib/data/standings";
 import { getCompetition, standingsMatchday } from "@/src/lib/data/competitions";
 import { shortTeamName } from "@/src/lib/ui/teams";
@@ -64,7 +65,10 @@ export async function StandingsCard() {
       </div>
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-5">
-        <p className="label text-ink/50">Après J{matchday}</p>
+        <div>
+          <p className="label text-ink/50">Après J{matchday}</p>
+          <DataFreshness competitions={["ligue1"]} className="mt-1" />
+        </div>
         <Link
           href="/classement"
           prefetch

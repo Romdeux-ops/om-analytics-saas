@@ -4,23 +4,11 @@ import { memo } from "react";
 import { currentSeasonYear, formatSeason } from "@om/db/season";
 import { ResultMark } from "@/src/components/ui/ResultMark";
 import { shortTeamName, fullTeamName, isOmTeam } from "@/src/lib/ui/teams";
+import { formatKickoffLong, joinLabels } from "@/src/lib/ui/fixture";
+import { simulationLock } from "@/src/components/presentation/simulation-lock";
 import { cn } from "@/src/lib/ui/cn";
 import type { MatchPresentationData } from "@/src/lib/data/match-presentation";
 import type { FormResultType } from "@/src/lib/data/team-form";
-
-const PARIS_TZ = "Europe/Paris";
-
-function formatMatchDate(date: Date) {
-  return new Intl.DateTimeFormat("fr-FR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: PARIS_TZ,
-  }).format(date);
-}
 
 interface MatchHeroBannerProps {
   data: MatchPresentationData;
@@ -39,9 +27,9 @@ export const MatchHeroBanner = memo(function MatchHeroBanner({
     awayStanding,
     homeForm,
     awayForm,
-    competition,
     competitionLabel,
-    matchday,
+    stage,
+    statsLabel,
   } = data;
   const matchDate = new Date(match.date);
 
@@ -49,11 +37,13 @@ export const MatchHeroBanner = memo(function MatchHeroBanner({
     <section className="border-y-[6px] border-ink">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink py-2.5">
         <p className="label">
-          {competition === "europa" ? "Europa League" : "Ligue 1"} · J{matchday} ·{" "}
-          {formatSeason(currentSeasonYear(matchDate))}
+          {joinLabels(competitionLabel, stage, formatSeason(currentSeasonYear(matchDate)))}
         </p>
         <p className="label text-ink/60">
-          {stadium.name} · {stadium.city} · <span className="capitalize">{formatMatchDate(matchDate)}</span>
+          {stadium.name} · {stadium.city} · {" "}
+          <span className="inline-block first-letter:uppercase">
+            {match.postponed ? "Reporté, nouvelle date à venir" : formatKickoffLong(match.date, match.time_tbd)}
+          </span>
         </p>
       </div>
 
@@ -64,7 +54,7 @@ export const MatchHeroBanner = memo(function MatchHeroBanner({
           align="left"
           standing={homeStanding ? `${homeStanding.rank}e · ${homeStanding.points} pts` : null}
           form={homeForm.formSequence}
-          formTitle={`Forme (${competitionLabel})`}
+          formTitle={`Forme (${statsLabel})`}
         />
         <TeamHalf
           name={match.away_team_name}
@@ -72,7 +62,7 @@ export const MatchHeroBanner = memo(function MatchHeroBanner({
           align="right"
           standing={awayStanding ? `${awayStanding.rank}e · ${awayStanding.points} pts` : null}
           form={awayForm.formSequence}
-          formTitle={`Forme (${competitionLabel})`}
+          formTitle={`Forme (${statsLabel})`}
         />
 
         {/* Rond central */}
@@ -93,7 +83,7 @@ export const MatchHeroBanner = memo(function MatchHeroBanner({
           </button>
         ) : (
           <span className="label border border-dashed border-ink px-4 py-2.5 text-ink/60">
-            Simulation verrouillée — seul le prochain match peut être simulé
+            {simulationLock(data).short}
           </span>
         )}
       </div>

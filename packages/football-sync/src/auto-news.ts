@@ -31,6 +31,7 @@ const ordinal = (rank: number) => (rank === 1 ? "1er" : `${rank}e`);
 
 function roundLabel(fixture: SnapshotFixture): string {
   const label = COMPETITION_LABELS[fixture.competition];
+  if (fixture.round) return `${label}, ${fixture.round}`;
   return fixture.competition === "coupe" ? label : `${label}, J${fixture.matchday}`;
 }
 
@@ -126,7 +127,7 @@ export function buildAutoNews(
       const kickoff = new Date(fixture.date).getTime();
       if (fixture.played && now.getTime() - kickoff <= RESULT_WINDOW) {
         items.push(resultItem(fixture, standings));
-      } else if (!fixture.played && kickoff > now.getTime()) {
+      } else if (!fixture.played && !fixture.postponed && kickoff > now.getTime()) {
         upcoming.push({ fixture, standings });
       }
     }

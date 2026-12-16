@@ -9,19 +9,18 @@ import { savePredictionAction } from "@/src/lib/predictions/actions";
 import { MAX_PREDICTED_GOALS } from "@/src/lib/predictions/constants";
 import type { MatchPredictionData, PredictionDistribution, Scoreline } from "@/src/lib/predictions/types";
 import { cn } from "@/src/lib/ui/cn";
+import { formatKickoffLong } from "@/src/lib/ui/fixture";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 
-const PARIS_TZ = "Europe/Paris";
-
-function formatDeadline(iso: string) {
-  return new Intl.DateTimeFormat("fr-FR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: PARIS_TZ,
-  }).format(new Date(iso));
+function Deadline({ data }: { data: MatchPredictionData }) {
+  if (!data.isOpen) return <>Pronos clos</>;
+  if (data.postponed) return <>Match reporté · ton prono est conservé</>;
+  return (
+    <>
+      Clôture au coup d&apos;envoi ·{" "}
+      <span className="inline-block first-letter:uppercase">{formatKickoffLong(data.kickoff, data.timeTbd)}</span>
+    </>
+  );
 }
 
 interface PredictionCardProps {
@@ -41,17 +40,11 @@ export function PredictionCard({ data, hideLeaderboardLink = false, className }:
         <span className="label flex items-center gap-2">
           <span className="bg-accent px-1.5 py-0.5 text-on-accent">Ton prono</span>
           <span className="text-ink/60">
-            {homeShort} – {awayShort}
+            {homeShort} – {awayShort} · {data.competitionLabel}
           </span>
         </span>
         <span className="label text-ink/60">
-          {data.isOpen ? (
-            <>
-              Clôture au coup d&apos;envoi · <span className="capitalize">{formatDeadline(data.kickoff)}</span>
-            </>
-          ) : (
-            "Pronos clos"
-          )}
+          <Deadline data={data} />
         </span>
       </header>
 

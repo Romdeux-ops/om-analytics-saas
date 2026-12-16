@@ -2,6 +2,7 @@ import { ResultMark, type ResultLetter } from "@/src/components/ui/ResultMark";
 import { getCompetition } from "@/src/lib/data/competitions";
 import type { CalendarFixture } from "@/src/lib/types/fixture";
 import { cn } from "@/src/lib/ui/cn";
+import { joinLabels, stageLabel } from "@/src/lib/ui/fixture";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 
 const PARIS_TZ = "Europe/Paris";
@@ -14,7 +15,7 @@ function dateParts(fixture: CalendarFixture) {
     day: part({ day: "2-digit" }),
     month: part({ month: "short" }).replace(".", ""),
     weekday: part({ weekday: "short" }).replace(".", ""),
-    time: fixture.timeTbd ? "--:--" : part({ hour: "2-digit", minute: "2-digit" }),
+    time: fixture.timeTbd || fixture.postponed ? "--:--" : part({ hour: "2-digit", minute: "2-digit" }),
   };
 }
 
@@ -63,10 +64,11 @@ export function FixtureRow({ fixture, showCompetition = false }: FixtureRowProps
       {/* Affiche */}
       <div className="flex min-w-0 flex-col justify-center gap-1 px-3 py-3 sm:px-5">
         <p className="label text-ink/50">
-          {showCompetition
-            ? `${getCompetition(fixture.competition).label}${fixture.matchday ? ` · J${fixture.matchday}` : ""}`
-            : `Journée ${fixture.matchday}`}
-          {homeOm ? " · Vélodrome" : " · Déplacement"}
+          {joinLabels(
+            showCompetition && getCompetition(fixture.competition).label,
+            stageLabel(fixture, showCompetition ? "short" : "long"),
+            homeOm ? "Vélodrome" : "Déplacement",
+          )}
         </p>
         <p className="display flex min-w-0 items-baseline gap-3 text-3xl md:text-4xl">
           <TeamName name={fixture.homeTeam} isOm={homeOm} />
@@ -88,11 +90,13 @@ export function FixtureRow({ fixture, showCompetition = false }: FixtureRowProps
         {result ? (
           <ResultMark result={result} />
         ) : (
-          <span className="label border border-ink px-1.5 py-0.5">À venir</span>
+          <span className="label border border-ink px-1.5 py-0.5">{fixture.postponed ? "Reporté" : "À venir"}</span>
         )}
         <span className="flex items-center gap-2">
           {fixture.played && fixture.isSimulated && <span className="label text-accent-text">Simulé</span>}
-          {fixture.timeTbd && !fixture.played && <span className="label text-ink/50">Horaire TBD</span>}
+          {fixture.timeTbd && !fixture.played && !fixture.postponed && (
+            <span className="label text-ink/50">Horaire à fixer</span>
+          )}
         </span>
       </div>
     </div>

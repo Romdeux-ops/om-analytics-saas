@@ -1,11 +1,20 @@
-import { createDb, clubs, matches, eq, and, scoreMatchPredictions, type Db } from "@om/db";
+import {
+  clubs,
+  currentSeasonYear,
+  eq,
+  inArray,
+  matches,
+  predictions,
+  scoreMatchPredictions,
+  type Db,
+  type SnapshotFixture,
+} from "@om/db";
 import { resolveCoach } from "./coaches";
+import { toParisIso } from "./dates";
 import { canonicalTeamName } from "./teams";
 
-export const CLUB_PROFILES: Record<
-  string,
-  { name: string; reputation: number }
-> = {
+/** Nom officiel en base et réputation, par nom canonique. Un club absent d'ici est créé sous son nom canonique. */
+const CLUB_PROFILES: Record<string, { name: string; reputation: number }> = {
   Marseille: { name: "Olympique de Marseille", reputation: 85 },
   "Paris-SG": { name: "Paris Saint-Germain", reputation: 90 },
   Monaco: { name: "AS Monaco", reputation: 82 },
@@ -35,145 +44,6 @@ export const CLUB_PROFILES: Record<
   "Levski Sofia": { name: "PFC Levski Sofia", reputation: 70 },
 };
 
-export const FIXTURES = [
-  // Ligue 1 2026-2027 (J1-J34)
-  { competition: "ligue1", matchday: 1, home: "Marseille", away: "Strasbourg", date: "2026-08-21T20:45:00+02:00", played: true, homeScore: 4, awayScore: 0 },
-  { competition: "ligue1", matchday: 2, home: "Monaco", away: "Marseille", date: "2026-08-30T20:45:00+02:00", played: true, homeScore: 2, awayScore: 0 },
-  { competition: "ligue1", matchday: 3, home: "Marseille", away: "Paris FC", date: "2026-09-06T20:45:00+02:00", played: true, homeScore: 2, awayScore: 3 },
-  { competition: "ligue1", matchday: 4, home: "Rennes", away: "Marseille", date: "2026-09-11T20:45:00+02:00", played: true, homeScore: 1, awayScore: 0 },
-  { competition: "ligue1", matchday: 5, home: "Marseille", away: "Paris-SG", date: "2026-09-20T20:45:00+02:00", played: true, homeScore: 1, awayScore: 2 },
-  { competition: "ligue1", matchday: 6, home: "Troyes", away: "Marseille", date: "2026-10-11T20:45:00+02:00", played: true, homeScore: 0, awayScore: 2 },
-  { competition: "ligue1", matchday: 7, home: "Angers", away: "Marseille", date: "2026-10-18T15:00:00+02:00", played: false },
-  { competition: "ligue1", matchday: 8, home: "Marseille", away: "Le Havre", date: "2026-10-25T17:15:00+01:00", played: false },
-  { competition: "ligue1", matchday: 9, home: "Marseille", away: "Toulouse", date: "2026-11-01T20:45:00+01:00", played: false },
-  { competition: "ligue1", matchday: 10, home: "Lens", away: "Marseille", date: "2026-11-08T20:45:00+01:00", played: false },
-  { competition: "ligue1", matchday: 11, home: "Marseille", away: "Le Mans", date: "2026-11-22T20:45:00+01:00", played: false },
-  { competition: "ligue1", matchday: 12, home: "Auxerre", away: "Marseille", date: "2026-11-29T15:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 13, home: "Marseille", away: "Nice", date: "2026-12-05T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 14, home: "Lyon", away: "Marseille", date: "2026-12-13T20:45:00+01:00", played: false },
-  { competition: "ligue1", matchday: 15, home: "Brest", away: "Marseille", date: "2027-01-02T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 16, home: "Marseille", away: "Lille", date: "2027-01-16T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 17, home: "Lorient", away: "Marseille", date: "2027-01-23T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 18, home: "Marseille", away: "Troyes", date: "2027-01-30T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 19, home: "Paris-SG", away: "Marseille", date: "2027-02-07T20:45:00+01:00", played: false },
-  { competition: "ligue1", matchday: 20, home: "Marseille", away: "Angers", date: "2027-02-13T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 21, home: "Strasbourg", away: "Marseille", date: "2027-02-20T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 22, home: "Marseille", away: "Rennes", date: "2027-02-27T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 23, home: "Lille", away: "Marseille", date: "2027-03-06T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 24, home: "Marseille", away: "Monaco", date: "2027-03-13T12:00:00+01:00", played: false },
-  { competition: "ligue1", matchday: 25, home: "Marseille", away: "Lyon", date: "2027-03-21T20:45:00+01:00", played: false },
-  { competition: "ligue1", matchday: 26, home: "Le Mans", away: "Marseille", date: "2027-04-03T12:00:00+02:00", played: false },
-  { competition: "ligue1", matchday: 27, home: "Marseille", away: "Brest", date: "2027-04-10T12:00:00+02:00", played: false },
-  { competition: "ligue1", matchday: 28, home: "Le Havre", away: "Marseille", date: "2027-04-17T12:00:00+02:00", played: false },
-  { competition: "ligue1", matchday: 29, home: "Marseille", away: "Auxerre", date: "2027-04-24T12:00:00+02:00", played: false },
-  { competition: "ligue1", matchday: 30, home: "Toulouse", away: "Marseille", date: "2027-05-01T12:00:00+02:00", played: false },
-  { competition: "ligue1", matchday: 31, home: "Nice", away: "Marseille", date: "2027-05-08T12:00:00+02:00", played: false },
-  { competition: "ligue1", matchday: 32, home: "Marseille", away: "Lens", date: "2027-05-16T12:00:00+02:00", played: false },
-  { competition: "ligue1", matchday: 33, home: "Paris FC", away: "Marseille", date: "2027-05-22T12:00:00+02:00", played: false },
-  { competition: "ligue1", matchday: 34, home: "Marseille", away: "Lorient", date: "2027-05-29T12:00:00+02:00", played: false },
-  // Europa League
-  { competition: "europa", matchday: 1, home: "Beşiktaş", away: "Marseille", date: "2026-09-17T21:00:00+02:00", played: true, homeScore: 4, awayScore: 1 },
-  { competition: "europa", matchday: 2, home: "Marseille", away: "Olympiacos", date: "2026-10-15T21:00:00+02:00", played: false },
-  { competition: "europa", matchday: 3, home: "Sturm Graz", away: "Marseille", date: "2026-10-22T18:45:00+02:00", played: false },
-  { competition: "europa", matchday: 4, home: "Leverkusen", away: "Marseille", date: "2026-11-05T21:00:00+01:00", played: false },
-  { competition: "europa", matchday: 5, home: "Marseille", away: "Levski Sofia", date: "2026-11-26T18:45:00+01:00", played: false },
-  { competition: "europa", matchday: 6, home: "Marseille", away: "Celta", date: "2026-12-10T18:45:00+01:00", played: false },
-  { competition: "europa", matchday: 7, home: "Celtic", away: "Marseille", date: "2027-01-21T21:00:00+01:00", played: false },
-  { competition: "europa", matchday: 8, home: "Marseille", away: "Anderlecht", date: "2027-01-28T21:00:00+01:00", played: false },
-];
-
-export async function syncMatchesToDatabase(): Promise<{ clubsCount: number; matchesCount: number }> {
-  const db = createDb();
-
-  console.log("Synchronisation des clubs...");
-  const clubIdMap = new Map<string, number>();
-
-  const existingClubs = await db.select({ id: clubs.id, name: clubs.name }).from(clubs);
-  for (const c of existingClubs) {
-    clubIdMap.set(c.name, c.id);
-  }
-
-  for (const [canon, profile] of Object.entries(CLUB_PROFILES)) {
-    let clubId = clubIdMap.get(profile.name) ?? clubIdMap.get(canon);
-    if (!clubId) {
-      const [inserted] = await db
-        .insert(clubs)
-        .values({
-          name: profile.name,
-          reputation: profile.reputation,
-          budgetTransfert: 10000000,
-          masseSalarialeActuelle: 30000000,
-          plafondSalarialDncg: 50000000,
-        })
-        .returning({ id: clubs.id });
-      clubId = inserted.id;
-      console.log(`+ Club créé : ${profile.name} (ID: ${clubId})`);
-    } else {
-      await db
-        .update(clubs)
-        .set({
-          reputation: profile.reputation,
-        })
-        .where(eq(clubs.id, clubId));
-    }
-    clubIdMap.set(canon, clubId);
-    clubIdMap.set(profile.name, clubId);
-  }
-
-  console.log(`✓ ${clubIdMap.size} clubs prêts.`);
-
-  console.log("Synchronisation des matchs...");
-  let insertedCount = 0;
-  for (const fixture of FIXTURES) {
-    const homeId = clubIdMap.get(fixture.home);
-    const awayId = clubIdMap.get(fixture.away);
-
-    if (!homeId || !awayId) {
-      console.warn(`Club introuvable pour ${fixture.home} vs ${fixture.away}`);
-      continue;
-    }
-
-    const matchDate = new Date(fixture.date);
-
-    const [existing] = await db
-      .select({ id: matches.id })
-      .from(matches)
-      .where(and(eq(matches.homeTeamId, homeId), eq(matches.awayTeamId, awayId)))
-      .limit(1);
-
-    if (!existing) {
-      await db.insert(matches).values({
-        homeTeamId: homeId,
-        awayTeamId: awayId,
-        date: matchDate,
-        played: fixture.played,
-        homeScore: fixture.homeScore ?? 0,
-        awayScore: fixture.awayScore ?? 0,
-        matchLog: [],
-      });
-      insertedCount++;
-    } else {
-      await db
-        .update(matches)
-        .set({
-          date: matchDate,
-          played: fixture.played,
-          homeScore: fixture.homeScore ?? 0,
-          awayScore: fixture.awayScore ?? 0,
-        })
-        .where(eq(matches.id, existing.id));
-    }
-  }
-
-  const allMatches = await db.select({ id: matches.id }).from(matches);
-  console.log(`✓ ${insertedCount} nouveaux matchs insérés. Total en base : ${allMatches.length}`);
-
-  return {
-    clubsCount: clubIdMap.size,
-    matchesCount: allMatches.length,
-  };
-}
-
 /** En dessous, la réponse de l'API est jugée incomplète et on ne touche à rien. */
 const MIN_KNOWN_COACHES = 10;
 
@@ -198,103 +68,163 @@ export async function syncClubCoaches(db: Db, coaches: ReadonlyMap<string, strin
   return updated;
 }
 
+/** Heure de repli quand seul le jour est connu : midi, donc avant tout coup d'envoi possible ce jour-là. */
+const TBD_HOUR = "12:00:00";
+
 /**
- * Met à jour les scores et le statut `played: true` dans la table `matches`
- * pour chaque rencontre jouée présente dans les snapshots (Ligue 1 / Coupe / Europa).
- * Permet au moteur de simulation d'avancer automatiquement vers le prochain match réel.
+ * Coup d'envoi à enregistrer. Horaire non fixé : la source renvoie minuit UTC, qui fermerait les pronos
+ * à 1 h du matin ; on retient midi à Paris le jour annoncé.
  */
-export async function syncPlayedMatchesFromSnapshots(
+export function kickoffOf(fixture: Pick<SnapshotFixture, "date" | "timeTbd">): Date {
+  if (!fixture.timeTbd) return new Date(fixture.date);
+  const day = fixture.date.slice(0, 10);
+  // Le décalage de Paris est lu à midi, pas à minuit : il diffère les jours de changement d'heure.
+  const offset = toParisIso(`${day}T11:00:00Z`).slice(-6);
+  return new Date(`${day}T${TBD_HOUR}${offset}`);
+}
+
+/** Adversaire pas encore connu (tirage à venir) : rien à enregistrer pour l'instant. */
+const isPlaceholder = (team: string) => /^(tbd|tba|inconnu)$/i.test(team) || /\b(winner|loser)\b/i.test(team);
+
+type MatchRow = typeof matches.$inferSelect;
+
+export interface SyncedMatch {
+  matchId: number;
+  fixture: SnapshotFixture;
+}
+
+/**
+ * Aligne la table `matches` sur les matchs d'une compétition : date, horaire provisoire, report, score.
+ * Crée les matchs absents (Coupe, tours suivants) et les clubs inconnus.
+ *
+ * Un match est reconnu par son identifiant chez la source. À défaut, par compétition, saison et équipes,
+ * parmi les lignes encore sans identifiant ou dont l'identifiant a disparu de la source.
+ * Un match joué ne redevient jamais « à jouer ».
+ */
+export async function syncMatchesFromFixtures(
   db: Db,
-  fixtures: { homeTeam: string; awayTeam: string; played: boolean; homeScore?: number; awayScore?: number }[],
-): Promise<number> {
-  const existingClubs = await db.select({ id: clubs.id, name: clubs.name }).from(clubs);
-  const clubIdByCanonical = new Map<string, number>();
-  for (const c of existingClubs) {
-    clubIdByCanonical.set(canonicalTeamName(c.name), c.id);
+  fixtures: readonly SnapshotFixture[],
+): Promise<{ matches: SyncedMatch[]; created: number; updated: number }> {
+  const competitions = [...new Set(fixtures.map((f) => f.competition))];
+  if (competitions.length === 0) return { matches: [], created: 0, updated: 0 };
+
+  const clubIds = new Map<string, number>();
+  for (const club of await db.select({ id: clubs.id, name: clubs.name }).from(clubs)) {
+    clubIds.set(canonicalTeamName(club.name), club.id);
   }
+  const clubIdOf = async (team: string): Promise<number> => {
+    const canonical = canonicalTeamName(team);
+    const known = clubIds.get(canonical);
+    if (known) return known;
+    const [created] = await db
+      .insert(clubs)
+      .values(CLUB_PROFILES[canonical] ?? { name: canonical })
+      .returning({ id: clubs.id });
+    clubIds.set(canonical, created.id);
+    console.log(`+ club créé : ${CLUB_PROFILES[canonical]?.name ?? canonical}`);
+    return created.id;
+  };
 
-  let updatedCount = 0;
-  for (const f of fixtures) {
-    if (!f.played) continue;
-    const homeCanonical = canonicalTeamName(f.homeTeam);
-    const awayCanonical = canonicalTeamName(f.awayTeam);
-    const homeId = clubIdByCanonical.get(homeCanonical);
-    const awayId = clubIdByCanonical.get(awayCanonical);
-    if (!homeId || !awayId) continue;
+  const rows = await db.select().from(matches).where(inArray(matches.competition, competitions));
+  const byExternalId = new Map(rows.flatMap((r) => (r.externalId ? [[r.externalId, r] as const] : [])));
+  const incomingIds = new Set(fixtures.flatMap((f) => f.externalId ?? []));
+  const claimed = new Set<number>();
 
-    const [existing] = await db
-      .select({ id: matches.id, played: matches.played, homeScore: matches.homeScore, awayScore: matches.awayScore })
-      .from(matches)
-      .where(and(eq(matches.homeTeamId, homeId), eq(matches.awayTeamId, awayId)))
-      .limit(1);
+  const findByTeams = (fixture: SnapshotFixture, homeId: number, awayId: number, date: Date): MatchRow | undefined =>
+    rows
+      .filter(
+        (r) =>
+          !claimed.has(r.id) &&
+          r.competition === fixture.competition &&
+          r.homeTeamId === homeId &&
+          r.awayTeamId === awayId &&
+          currentSeasonYear(r.date) === currentSeasonYear(date) &&
+          (!r.externalId || !incomingIds.has(r.externalId)),
+      )
+      .sort((a, b) => Math.abs(a.date.getTime() - date.getTime()) - Math.abs(b.date.getTime() - date.getTime()))[0];
 
-    if (existing && (!existing.played || existing.homeScore !== f.homeScore || existing.awayScore !== f.awayScore)) {
-      await db
-        .update(matches)
-        .set({
-          played: true,
-          homeScore: f.homeScore ?? 0,
-          awayScore: f.awayScore ?? 0,
-          updatedAt: new Date(),
-        })
-        .where(eq(matches.id, existing.id));
-      updatedCount++;
+  const synced: SyncedMatch[] = [];
+  let created = 0;
+  let updated = 0;
+
+  for (const fixture of fixtures) {
+    if (isPlaceholder(fixture.homeTeam) || isPlaceholder(fixture.awayTeam)) continue;
+
+    const homeTeamId = await clubIdOf(fixture.homeTeam);
+    const awayTeamId = await clubIdOf(fixture.awayTeam);
+    const date = kickoffOf(fixture);
+    const values = {
+      homeTeamId,
+      awayTeamId,
+      date,
+      externalId: fixture.externalId ?? null,
+      timeTbd: fixture.timeTbd,
+      postponed: fixture.postponed === true && !fixture.played,
+      played: fixture.played,
+      homeScore: fixture.homeScore ?? 0,
+      awayScore: fixture.awayScore ?? 0,
+    };
+
+    const existing =
+      (fixture.externalId ? byExternalId.get(fixture.externalId) : undefined) ??
+      findByTeams(fixture, homeTeamId, awayTeamId, date);
+
+    if (!existing) {
+      const [row] = await db
+        .insert(matches)
+        .values({ ...values, competition: fixture.competition, matchLog: [] })
+        .returning({ id: matches.id });
+      synced.push({ matchId: row.id, fixture });
+      created++;
+      console.log(`+ match créé : ${fixture.homeTeam} – ${fixture.awayTeam} (${fixture.competition})`);
+      continue;
+    }
+
+    claimed.add(existing.id);
+    synced.push({ matchId: existing.id, fixture });
+
+    if (existing.played && !fixture.played) {
+      console.warn(`⚠ ${fixture.homeTeam} – ${fixture.awayTeam} : déjà joué en base, réponse de la source ignorée.`);
+      continue;
+    }
+
+    values.externalId ??= existing.externalId;
+    const changed =
+      existing.date.getTime() !== date.getTime() ||
+      (["homeTeamId", "awayTeamId", "externalId", "timeTbd", "postponed", "played", "homeScore", "awayScore"] as const).some(
+        (key) => existing[key] !== values[key],
+      );
+    if (!changed) continue;
+
+    await db.transaction(async (tx) => {
+      await tx.update(matches).set({ ...values, updatedAt: new Date() }).where(eq(matches.id, existing.id));
+      // Terrain inversé (fréquent en Coupe) : un prono « 0-3 » doit suivre ses équipes.
+      if (existing.homeTeamId === awayTeamId && existing.awayTeamId === homeTeamId) {
+        await tx
+          .update(predictions)
+          .set({ homeScore: predictions.awayScore, awayScore: predictions.homeScore })
+          .where(eq(predictions.matchId, existing.id));
+      }
+    });
+    updated++;
+    if (existing.date.getTime() !== date.getTime()) {
+      console.log(`↻ ${fixture.homeTeam} – ${fixture.awayTeam} : ${existing.date.toISOString()} → ${date.toISOString()}`);
     }
   }
 
-  if (updatedCount > 0) {
-    console.log(`✓ ${updatedCount} match(s) joué(s) synchronisé(s) dans la table simulation.`);
-  }
-
-  return updatedCount;
+  return { matches: synced, created, updated };
 }
 
 /**
- * Attribue les points des pronostics d'après les résultats réels des snapshots.
+ * Attribue les points des pronostics d'après les résultats réels renvoyés par la source.
  * Ne lit jamais matches.home_score / away_score, qui peuvent contenir un score simulé.
  */
-export async function scorePredictionsFromSnapshots(
-  db: Db,
-  fixtures: { homeTeam: string; awayTeam: string; played: boolean; homeScore?: number; awayScore?: number }[],
-): Promise<number> {
-  const existingClubs = await db.select({ id: clubs.id, name: clubs.name }).from(clubs);
-  const clubIdByCanonical = new Map<string, number>();
-  for (const c of existingClubs) {
-    clubIdByCanonical.set(canonicalTeamName(c.name), c.id);
+export async function scorePredictions(db: Db, synced: readonly SyncedMatch[]): Promise<number> {
+  let scored = 0;
+  for (const { matchId, fixture } of synced) {
+    if (!fixture.played || fixture.homeScore == null || fixture.awayScore == null) continue;
+    scored += await scoreMatchPredictions(db, matchId, { home: fixture.homeScore, away: fixture.awayScore });
   }
-
-  let scoredCount = 0;
-  for (const f of fixtures) {
-    if (!f.played || f.homeScore == null || f.awayScore == null) continue;
-    const homeId = clubIdByCanonical.get(canonicalTeamName(f.homeTeam));
-    const awayId = clubIdByCanonical.get(canonicalTeamName(f.awayTeam));
-    if (!homeId || !awayId) continue;
-
-    const [match] = await db
-      .select({ id: matches.id })
-      .from(matches)
-      .where(and(eq(matches.homeTeamId, homeId), eq(matches.awayTeamId, awayId)))
-      .limit(1);
-    if (!match) continue;
-
-    scoredCount += await scoreMatchPredictions(db, match.id, { home: f.homeScore, away: f.awayScore });
-  }
-
-  if (scoredCount > 0) {
-    console.log(`✓ ${scoredCount} pronostic(s) corrigé(s).`);
-  }
-
-  return scoredCount;
-}
-
-if (import.meta.main) {
-  syncMatchesToDatabase()
-    .then((res) => {
-      console.log("Succès !", res);
-      process.exit(0);
-    })
-    .catch((err) => {
-      console.error("Erreur sync :", err);
-      process.exit(1);
-    });
+  if (scored > 0) console.log(`✓ ${scored} pronostic(s) corrigé(s).`);
+  return scored;
 }

@@ -89,10 +89,15 @@ CROSS JOIN (VALUES
 ) AS p(name, position, position_label, age, rating, market_value, wage)
 WHERE c.name = 'Paris Saint-Germain';
 
-INSERT INTO matches (home_team_id, away_team_id, date, played, home_score, away_score)
+-- Dates indicatives : `bun run football:sync` les remplace par celles des sources.
+INSERT INTO matches (home_team_id, away_team_id, competition, date, played, home_score, away_score)
 SELECT
   h.id AS home_team_id,
   a.id AS away_team_id,
+  CASE WHEN EXISTS (
+    SELECT 1 FROM unnest(ARRAY[h.name, a.name]) AS n
+    WHERE n IN ('Bayer Leverkusen', 'Olympiacos FC', 'Beşiktaş JK', 'Celtic FC', 'Celta de Vigo', 'RSC Anderlecht', 'SK Sturm Graz', 'PFC Levski Sofia')
+  ) THEN 'europa' ELSE 'ligue1' END,
   v.match_date::timestamptz,
   v.played,
   v.home_score,
