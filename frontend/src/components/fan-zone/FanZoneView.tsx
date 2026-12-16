@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { CompetitionTabs } from "@/src/components/classement/CompetitionTabs";
 import type { TabDescriptor } from "@/src/components/classement/CompetitionTabs";
 import { CardSkeleton } from "@/src/components/ui/CardSkeleton";
@@ -71,9 +71,11 @@ export function FanZoneView({ rooms: initialRooms, initialFeed, defaultSlug }: F
       });
   }, [rooms]);
 
-  useEffect(() => {
-    loadRoom(selectedSlug, true);
-  }, [selectedSlug, loadRoom]);
+  // Le salon est chargé au moment où on le choisit, pas dans un effet qui suivrait `selectedSlug`.
+  function selectRoom(slug: string) {
+    setSelectedSlug(slug);
+    loadRoom(slug, true);
+  }
 
   const feed = feedsBySlug[selectedSlug];
   const selectedRoom = rooms.find((r) => r.slug === selectedSlug) ?? rooms[0];
@@ -162,9 +164,7 @@ export function FanZoneView({ rooms: initialRooms, initialFeed, defaultSlug }: F
       return next;
     });
     loadedSlugsRef.current.delete(deletedRoom.slug);
-    setSelectedSlug((current) =>
-      current === deletedRoom.slug ? (remaining[0]?.slug ?? current) : current,
-    );
+    if (selectedSlug === deletedRoom.slug && remaining[0]) selectRoom(remaining[0].slug);
   }
 
   if (!selectedRoom) {
@@ -191,7 +191,7 @@ export function FanZoneView({ rooms: initialRooms, initialFeed, defaultSlug }: F
       <CompetitionTabs
         competitions={tabs}
         selected={selectedSlug}
-        onSelect={setSelectedSlug}
+        onSelect={selectRoom}
         onPrefetch={(slug) => loadRoom(slug, false)}
         ariaLabel="Salons"
       />

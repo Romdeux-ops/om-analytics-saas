@@ -179,6 +179,8 @@ L'application sera accessible sur [http://localhost:3000](http://localhost:3000)
 | `bun run matches:check-sync` | Contrôle la synchro des matchs (dates, reports, Coupe) sur une base embarquée |
 | `bun run football:sync:press` | Synchronise et filtre les actualités de presse |
 
+Sur chaque PR, GitHub Actions lance le lint, TypeScript, les scripts de contrôle et le build (`.github/workflows/checks.yml`). Le contrôle du moteur de simulation (`frontend/scripts/check-simulation.ts`), plus long, ne tourne que si le moteur ou le modèle changent (`.github/workflows/checks-simulation.yml`).
+
 ---
 
 ## 🗺️ Roadmap

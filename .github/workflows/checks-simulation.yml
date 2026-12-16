@@ -1,0 +1,36 @@
+name: Checks simulation
+
+# Contrôle du moteur de simulation : plusieurs minutes, donc lancé seulement quand le moteur,
+# le modèle ou ce contrôle changent. Les autres contrôles sont dans checks.yml.
+on:
+  pull_request:
+    paths:
+      - "packages/match-model/**"
+      - "frontend/src/lib/simulation/**"
+      - "frontend/scripts/check-simulation.ts"
+      - ".github/workflows/checks-simulation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-simulation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - run: bun install --frozen-lockfile
+
+      - name: Contrôle du moteur de simulation
+        working-directory: frontend
+        run: bun run scripts/check-simulation.ts
