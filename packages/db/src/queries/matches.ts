@@ -84,6 +84,17 @@ export async function getMatchesByIds(
     .orderBy(desc(matches.date));
 }
 
+/** Matchs connus sous ces identifiants chez la source (`football-data:…`, `espn:…`), dans l'ordre du calendrier. */
+export async function getMatchesByExternalIds(
+  db: ReturnType<typeof createDb>,
+  externalIds: readonly string[],
+): Promise<MatchView[]> {
+  if (externalIds.length === 0) return [];
+  return matchBaseQuery(db)
+    .where(inArray(matches.externalId, [...externalIds]))
+    .orderBy(asc(matches.date));
+}
+
 /** Matchs, hors reports, dont le coup d'envoi tombe dans [from, to[, du plus récent au plus ancien. */
 export async function getMatchesKickingOffBetween(
   db: ReturnType<typeof createDb>,

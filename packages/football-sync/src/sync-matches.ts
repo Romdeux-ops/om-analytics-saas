@@ -84,7 +84,7 @@ export function kickoffOf(fixture: Pick<SnapshotFixture, "date" | "timeTbd">): D
 }
 
 /** Adversaire pas encore connu (tirage à venir) : rien à enregistrer pour l'instant. */
-const isPlaceholder = (team: string) => /^(tbd|tba|inconnu)$/i.test(team) || /\b(winner|loser)\b/i.test(team);
+export const isPlaceholder = (team: string) => /^(tbd|tba|inconnu)$/i.test(team) || /\b(winner|loser)\b/i.test(team);
 
 type MatchRow = typeof matches.$inferSelect;
 

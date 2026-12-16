@@ -1,0 +1,54 @@
+name: Audit des données
+
+# Contrôle quotidien : compare la base, les instantanés synchronisés et ESPN (calendrier et classement de
+# Ligue 1, effectif de l'OM). Lecture seule : rien n'est écrit en base.
+# En cas d'écart, le rapport est ajouté en commentaire à l'issue ouverte du même titre, ou en ouvre une.
+# Une source qui ne répond pas fait échouer le workflow (notification GitHub) sans ouvrir d'issue.
+on:
+  schedule:
+    # Le matin (UTC), une fois les matchs de la veille terminés et synchronisés.
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: audit-data
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - run: bun install --frozen-lockfile
+
+      - name: Comparer base, instantanés et ESPN
+        id: audit
+        working-directory: packages/football-sync
+        run: bun run data:audit --out "$RUNNER_TEMP/data-audit.md"
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      # Aussi après un échec de source : les comparaisons qui ont pu se faire restent publiées.
+      - name: Publier les écarts dans une issue
+        if: ${{ !cancelled() && steps.audit.outputs.discrepancies > 0 }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Contrôle quotidien des données : écarts détectés"
+        run: |
+          number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title \
+            --jq 'map(select(.title == env.TITLE)) | first | .number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file "$RUNNER_TEMP/data-audit.md"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/data-audit.md"
+          fi

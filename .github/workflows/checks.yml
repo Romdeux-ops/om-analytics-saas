@@ -41,9 +41,10 @@ jobs:
             (cd "packages/$pkg" && bunx tsc --noEmit -p .)
           done
 
-      - name: Contrôles — synchro, pronos, journal prospectif, effectif
+      - name: Contrôles — synchro, pronos, journal prospectif, effectif, audit des données
         run: |
           bun run matches:check-sync
+          bun run data:check-audit
           bun run predictions:check-scoring
           bun run model:check-log
           (cd packages/football-sync && bun scripts/check-squad-stats.ts)

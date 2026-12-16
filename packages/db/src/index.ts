@@ -5,6 +5,7 @@ export { currentSeasonYear, formatSeason } from "./season";
 export {
   getMatchById,
   getMatchesByIds,
+  getMatchesByExternalIds,
   getMatchesKickingOffBetween,
   getFirstUnplayedMatch,
   getUpcomingMatches,
