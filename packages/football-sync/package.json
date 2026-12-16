@@ -12,7 +12,9 @@
     "model:prospective": "bun --env-file=../../frontend/.env.local run src/prospective-cli.ts",
     "model:check-log": "bun run scripts/check-prediction-log.ts",
     "predictions:check-scoring": "bun run scripts/check-prediction-scoring.ts",
-    "matches:check-sync": "bun run scripts/check-matches-sync.ts"
+    "matches:check-sync": "bun run scripts/check-matches-sync.ts",
+    "data:audit": "bun --env-file=../../frontend/.env.local run src/data-audit-cli.ts",
+    "data:check-audit": "bun run scripts/check-data-audit.ts"
   },
   "dependencies": {
     "@om/db": "*",

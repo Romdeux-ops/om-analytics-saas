@@ -7,7 +7,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getMatchById, getNextOmMatch, type SnapshotFixture } from "@om/db";
+import { getMatchById, getMatchesByExternalIds, getNextOmMatch, type SnapshotFixture } from "@om/db";
 import { createTestDb } from "@om/db/testing";
 import { kickoffOf, scorePredictions, syncMatchesFromFixtures } from "../src/sync-matches";
 
@@ -90,6 +90,12 @@ check("match de Coupe et club amateur créés", cup?.competition === "coupe" && 
 const next = await getNextOmMatch(db);
 check("simulation : la Coupe ne prend pas la place du prochain match simulable", next?.home_team_name === "Stade Brestois", next?.home_team_name);
 check("lecture par identifiant : compétition exposée", (await getMatchById(db, cup.id))?.competition === "coupe");
+const byExternal = await getMatchesByExternalIds(db, [castanet.externalId!, celtic.externalId!, "espn:inconnu"]);
+check(
+  "lecture par identifiants chez la source (contrôle quotidien)",
+  byExternal.map((m) => `${m.external_id} ${m.home_team_name}`).join() === "espn:401937566 Castanet,espn:7 Celtic FC",
+  byExternal.map((m) => m.external_id).join(),
+);
 
 // --- Même affiche dans deux compétitions, ou deux fois en Europe ------------------------------
 const cupLille = fixture({ competition: "coupe", externalId: "espn:900", homeTeam: "Marseille", awayTeam: "Lille", date: "2027-02-10T21:00:00+01:00" });

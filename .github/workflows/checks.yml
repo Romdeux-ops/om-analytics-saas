@@ -1,0 +1,63 @@
+name: Checks
+
+# Contrôles lancés sur chaque PR : lint, TypeScript, scripts de contrôle et build.
+# Aucun secret ni aucune base réelle : les scripts tournent sur des données figées ou sur PGlite.
+# Le contrôle du moteur de simulation, plus long, a son propre workflow (checks-simulation.yml).
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: TypeScript (frontend)
+        working-directory: frontend
+        run: bunx tsc --noEmit -p .
+
+      - name: TypeScript (packages)
+        run: |
+          for pkg in db football-sync match-model; do
+            echo "→ packages/$pkg"
+            (cd "packages/$pkg" && bunx tsc --noEmit -p .)
+          done
+
+      - name: Contrôles — synchro, pronos, journal prospectif, effectif, audit des données
+        run: |
+          bun run matches:check-sync
+          bun run data:check-audit
+          bun run predictions:check-scoring
+          bun run model:check-log
+          (cd packages/football-sync && bun scripts/check-squad-stats.ts)
+
+      - name: Contrôles — fraîcheur et avant-match
+        working-directory: frontend
+        run: |
+          bun run scripts/check-freshness.ts
+          bun run scripts/check-preview.ts
+
+      # Compilation seule (serveur et client), sans pré-rendu : les pages lisent la base au pré-rendu,
+      # et la CI n'en a pas. Sans cache .next, /effectif échouait faute de DATABASE_URL.
+      # Option encore « expérimentale » de Next.js : à revoir si une mise à jour la retire.
+      - name: Build (compilation)
+        working-directory: frontend
+        run: bunx next build --experimental-build-mode=compile

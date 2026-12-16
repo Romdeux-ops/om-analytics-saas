@@ -14,6 +14,8 @@ const BASE_URL = "https://site.web.api.espn.com/apis";
 const OM_ESPN_ID = "176";
 
 export const ESPN_LEAGUES = {
+  // Ligue 1 : synchronisée depuis football-data.org, lue chez ESPN seulement pour le contrôle quotidien.
+  ligue1: "fra.1",
   europa: "uefa.europa",
   coupe: "fra.coupe_de_france",
 } as const;
@@ -91,7 +93,7 @@ const teamName = (team: EspnTeam) => canonicalTeamName(team.displayName, team.sh
 
 /** Matchs de l'OM (résultats + à venir) d'une compétition, pour la saison demandée uniquement. */
 export async function fetchEspnFixtures(
-  competition: Exclude<FootballCompetitionId, "ligue1">,
+  competition: FootballCompetitionId,
   seasonYear: number,
 ): Promise<SnapshotFixture[]> {
   const path = `/site/v2/sports/soccer/${ESPN_LEAGUES[competition]}/teams/${OM_ESPN_ID}/schedule?season=${seasonYear}`;
@@ -160,7 +162,7 @@ export function europaZone(entry: EspnStandingEntry): SnapshotStandingZone | und
 }
 
 export async function fetchEspnStandings(
-  competition: Exclude<FootballCompetitionId, "ligue1">,
+  competition: FootballCompetitionId,
   seasonYear: number,
   zoneOf: (entry: EspnStandingEntry) => SnapshotStandingZone | undefined,
 ): Promise<SnapshotStanding[]> {

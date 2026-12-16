@@ -31,8 +31,9 @@ export function AppHeader() {
 
   return (
     <header className="mb-10 md:mb-14">
-      {/* Manchette */}
-      <div className="flex items-end justify-between gap-4">
+      {/* Manchette. Sous 640 px, les boutons passent sur leur propre ligne,
+          au-dessus du titre, pour ne pas recouvrir « Analytics ». */}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <Link
           href="/"
           prefetch
@@ -49,7 +50,7 @@ export function AppHeader() {
           </span>
         </Link>
 
-        <div className="flex shrink-0 items-center gap-2 pb-1">
+        <div className="order-first flex w-full shrink-0 items-center justify-end gap-2 sm:order-none sm:w-auto sm:pb-1">
           {user ? (
             <div className="label flex items-center gap-2 border border-ink bg-ink px-2.5 py-2 text-paper">
               <span className="max-w-[10rem] truncate">{isAdmin ? "Admin" : (profile?.display_name ?? "Supporter")}</span>

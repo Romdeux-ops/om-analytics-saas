@@ -8,12 +8,17 @@ import {
 } from "@/src/components/classement/standing-cells";
 import { DataFreshness } from "@/src/components/ui/DataFreshness";
 import type { CompetitionId } from "@/src/lib/types/competition";
-import { fullTeamName } from "@/src/lib/ui/teams";
+import { fullTeamName, shortTeamName } from "@/src/lib/ui/teams";
 import { cn } from "@/src/lib/ui/cn";
 import type { StandingRow, StandingZone } from "@/src/lib/types/standing";
 
+/**
+ * Sous 640 px, seules les colonnes J, Diff et Pts restent (comme sur la carte
+ * de la Une) ; les colonnes de détail portent DETAIL_CELL.
+ */
 const ROW_GRID =
-  "grid min-w-[36rem] grid-cols-[0.375rem_2.5rem_minmax(10rem,1fr)_2.25rem_2.25rem_2.25rem_2.25rem_2.5rem_2.5rem_3rem_3.5rem] items-center gap-x-2";
+  "grid grid-cols-[0.375rem_2rem_minmax(0,1fr)_2rem_2.5rem_2.75rem] items-center gap-x-2 sm:min-w-[36rem] sm:grid-cols-[0.375rem_2.5rem_minmax(10rem,1fr)_2.25rem_2.25rem_2.25rem_2.25rem_2.5rem_2.5rem_3rem_3.5rem]";
+const DETAIL_CELL = "hidden sm:block";
 
 function StandingLine({ row, zoneStart }: { row: StandingRow; zoneStart: boolean }) {
   const diff = row.goalsFor - row.goalsAgainst;
@@ -30,13 +35,22 @@ function StandingLine({ row, zoneStart }: { row: StandingRow; zoneStart: boolean
       <span className="py-2.5">
         <RankBadge rank={row.rank} />
       </span>
-      <TeamCell clubName={row.clubName} isOm={row.isOm} label={fullTeamName(row.clubName)} />
+      <TeamCell
+        clubName={row.clubName}
+        isOm={row.isOm}
+        label={
+          <>
+            <span className="sm:hidden">{shortTeamName(row.clubName)}</span>
+            <span className="hidden sm:inline">{fullTeamName(row.clubName)}</span>
+          </>
+        }
+      />
       <span className="text-center text-xs tabular">{row.played}</span>
-      <span className="text-center text-xs tabular">{row.won}</span>
-      <span className="text-center text-xs tabular">{row.drawn}</span>
-      <span className="text-center text-xs tabular">{row.lost}</span>
-      <span className="text-center text-xs tabular opacity-70">{row.goalsFor}</span>
-      <span className="text-center text-xs tabular opacity-70">{row.goalsAgainst}</span>
+      <span className={cn(DETAIL_CELL, "text-center text-xs tabular")}>{row.won}</span>
+      <span className={cn(DETAIL_CELL, "text-center text-xs tabular")}>{row.drawn}</span>
+      <span className={cn(DETAIL_CELL, "text-center text-xs tabular")}>{row.lost}</span>
+      <span className={cn(DETAIL_CELL, "text-center text-xs tabular opacity-70")}>{row.goalsFor}</span>
+      <span className={cn(DETAIL_CELL, "text-center text-xs tabular opacity-70")}>{row.goalsAgainst}</span>
       <DiffCell diff={diff} />
       <PointsCell points={row.points} />
     </li>
@@ -87,11 +101,11 @@ export function StandingsTable({ standings, title, season, badgeLabel, competiti
           <span className="text-right">#</span>
           <span>Club</span>
           <span className="text-center">J</span>
-          <span className="text-center">G</span>
-          <span className="text-center">N</span>
-          <span className="text-center">P</span>
-          <span className="text-center">BP</span>
-          <span className="text-center">BC</span>
+          <span className={cn(DETAIL_CELL, "text-center")}>G</span>
+          <span className={cn(DETAIL_CELL, "text-center")}>N</span>
+          <span className={cn(DETAIL_CELL, "text-center")}>P</span>
+          <span className={cn(DETAIL_CELL, "text-center")}>BP</span>
+          <span className={cn(DETAIL_CELL, "text-center")}>BC</span>
           <span className="text-center">Diff</span>
           <span className="text-right">Pts</span>
         </div>

@@ -177,7 +177,10 @@ L'application sera accessible sur [http://localhost:3000](http://localhost:3000)
 | `bun run db:studio` | Ouvre Drizzle Studio pour explorer la base de données |
 | `bun run football:sync` | Synchronise les données de football (matchs, clubs, classement) |
 | `bun run matches:check-sync` | Contrôle la synchro des matchs (dates, reports, Coupe) sur une base embarquée |
+| `bun run data:audit` | Compare la base, les instantanés synchronisés et ESPN (calendrier, classement, effectif) et affiche les écarts ; `--out fichier.md` écrit le rapport. Lancé chaque jour par `audit-data.yml`, qui ouvre une issue en cas d'écart |
 | `bun run football:sync:press` | Synchronise et filtre les actualités de presse |
+
+Sur chaque PR, GitHub Actions lance le lint, TypeScript, les scripts de contrôle et le build (`.github/workflows/checks.yml`). Le contrôle du moteur de simulation (`frontend/scripts/check-simulation.ts`), plus long, ne tourne que si le moteur ou le modèle changent (`.github/workflows/checks-simulation.yml`).
 
 ---
 

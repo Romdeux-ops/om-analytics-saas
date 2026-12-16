@@ -39,6 +39,22 @@ export function matchRoster<T extends Named>(squad: readonly T[], roster: readon
 }
 
 /**
+ * Ce que l'association n'a pas couvert : joueurs ESPN ayant joué mais absents de la base,
+ * et joueurs en base introuvables chez ESPN.
+ */
+export function rosterGaps<T extends Named>(
+  squad: readonly T[],
+  roster: readonly RosterPlayer[],
+  matched: ReadonlyMap<T, RosterPlayer>,
+): { missing: RosterPlayer[]; unmatched: T[] } {
+  const known = new Set(matched.values());
+  return {
+    missing: roster.filter((r) => r.appearances > 0 && !known.has(r)),
+    unmatched: squad.filter((p) => !matched.has(p)),
+  };
+}
+
+/**
  * Met à jour âge, matchs joués, buts et passes décisives de l'OM en Ligue 1.
  * `omPlayed` : matchs de Ligue 1 déjà joués par l'OM, pour refuser un effectif renvoyé sans statistiques.
  */
@@ -80,11 +96,13 @@ export async function syncSquadStats(db: Db, roster: readonly RosterPlayer[], om
   }
   console.log(`✓ effectif OM : ${matched.size} joueurs reconnus, ${updated} mis à jour`);
 
-  const known = new Set(matched.values());
-  const missing = roster.filter((r) => r.appearances > 0 && !known.has(r)).map((r) => r.displayName);
-  if (missing.length > 0) console.warn(`⚠ ont joué mais absents de la page Effectif : ${missing.join(", ")}`);
-  const unmatched = squad.filter((p) => !matched.has(p)).map((p) => p.name);
-  if (unmatched.length > 0) console.warn(`⚠ introuvables dans l'effectif ESPN, stats inchangées : ${unmatched.join(", ")}`);
+  const { missing, unmatched } = rosterGaps(squad, roster, matched);
+  if (missing.length > 0) {
+    console.warn(`⚠ ont joué mais absents de la page Effectif : ${missing.map((r) => r.displayName).join(", ")}`);
+  }
+  if (unmatched.length > 0) {
+    console.warn(`⚠ introuvables dans l'effectif ESPN, stats inchangées : ${unmatched.map((p) => p.name).join(", ")}`);
+  }
 
   return updated;
 }

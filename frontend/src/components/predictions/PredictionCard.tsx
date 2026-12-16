@@ -35,10 +35,10 @@ export function PredictionCard({ data, hideLeaderboardLink = false, className }:
   const awayShort = shortTeamName(data.awayTeam);
 
   return (
-    <article className={cn("border border-ink border-t-[6px] bg-paper", className)}>
+    <article className={cn("@container border border-ink border-t-[6px] bg-paper", className)}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-ink px-4 py-2">
         <span className="label flex items-center gap-2">
-          <span className="bg-accent px-1.5 py-0.5 text-on-accent">Ton prono</span>
+          <span className="shrink-0 whitespace-nowrap bg-accent px-1.5 py-0.5 text-on-accent">Ton prono</span>
           <span className="text-ink/60">
             {homeShort} – {awayShort} · {data.competitionLabel}
           </span>
@@ -93,13 +93,14 @@ function OpenPrediction({ data }: { data: MatchPredictionData }) {
 
   return (
     <div className="p-4">
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+      {/* Côte à côte quand la carte est assez large, une équipe par ligne sinon. */}
+      <div className="grid gap-3 @lg:grid-cols-[1fr_auto_1fr] @lg:items-center">
         <GoalStepper
           teamName={data.homeTeam}
           value={score.home}
           onChange={(home) => setScore((s) => ({ ...s, home }))}
         />
-        <span className="display text-5xl text-ink/30" aria-hidden="true">
+        <span className="display hidden text-5xl text-ink/30 @lg:block" aria-hidden="true">
           –
         </span>
         <GoalStepper
@@ -141,7 +142,7 @@ function GoalStepper({
 }) {
   const short = shortTeamName(teamName);
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex items-center justify-between gap-3 @lg:flex-col @lg:justify-start @lg:gap-2">
       <span className={cn("label", isOmTeam(teamName) ? "text-accent-text" : "text-ink/70")}>{short}</span>
       <div className="flex items-center gap-2">
         <StepButton label={`Un but de moins pour ${short}`} disabled={value <= 0} onClick={() => onChange(value - 1)}>
