@@ -13,7 +13,11 @@ interface UnavailablePlayersSectionProps {
   className?: string;
 }
 
-/** Les absents, façon feuille de match : noms rayés et motif en toutes lettres. */
+/**
+ * Les absents, façon feuille de match : noms rayés et motif en toutes lettres.
+ * Une liste vide veut dire « on ne sait pas », pas « aucun absent » : le lecteur ne voit alors rien,
+ * seul le staff garde le bloc pour déclarer un absent.
+ */
 export const UnavailablePlayersSection = memo(function UnavailablePlayersSection({
   unavailable = [],
   isEditable = false,
@@ -22,6 +26,8 @@ export const UnavailablePlayersSection = memo(function UnavailablePlayersSection
   onAddClick,
   className = "",
 }: UnavailablePlayersSectionProps) {
+  if (unavailable.length === 0 && !isEditable) return null;
+
   return (
     <div className={`border-t border-ink pt-2 ${className}`}>
       <div className="flex items-center justify-between">
@@ -41,7 +47,7 @@ export const UnavailablePlayersSection = memo(function UnavailablePlayersSection
 
       <ul className="mt-2">
         {unavailable.length === 0 ? (
-          <li className="editorial py-2 text-base text-ink/55">Aucun joueur blessé ou suspendu pour ce match.</li>
+          <li className="editorial py-2 text-base text-ink/55">Aucun absent déclaré pour l&apos;instant.</li>
         ) : (
           unavailable.map(({ player, reason }) => {
             const isInjured = reason === "injured";
