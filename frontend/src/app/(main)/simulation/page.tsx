@@ -30,7 +30,7 @@ export default async function SimulationIndexPage() {
     return (
       <section className="min-h-[50vh] border-t-[6px] border-ink pt-3">
         <p className="label text-ink/60">Simulation</p>
-        <h2 className="display mt-3 text-6xl text-ink md:text-8xl">Aucun match à simuler</h2>
+        <h1 className="display mt-3 text-6xl text-ink md:text-8xl">Aucun match à simuler</h1>
         <p className="editorial mb-8 mt-4 max-w-xl text-xl text-ink/70">
           Tous les matchs de la saison ont été simulés ou le calendrier est terminé.
         </p>

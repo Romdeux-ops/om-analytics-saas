@@ -64,7 +64,7 @@ function SimulationError({ message }: { message: string }) {
   return (
     <section className="min-h-[50vh] border-t-[6px] border-ink pt-3">
       <p className="label text-live-text">Hors-jeu</p>
-      <h2 className="display mt-3 text-6xl text-ink md:text-8xl">Match introuvable</h2>
+      <h1 className="display mt-3 text-6xl text-ink md:text-8xl">Match introuvable</h1>
       <p className="editorial mb-8 mt-4 max-w-xl text-xl text-ink/70">{message}</p>
       <Button href="/" variant="ghost">
         ← Retour à la Une

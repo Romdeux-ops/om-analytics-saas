@@ -124,7 +124,7 @@ export function AppHeader() {
               <span className={cn("text-[10px] font-bold tabular", active ? "text-on-accent" : "text-accent-text group-hover:text-accent")}>
                 {String(i + 1).padStart(2, "0")}
               </span>
-              <span className="display text-xl md:text-2xl">{label}</span>
+              <span className="display whitespace-nowrap text-xl md:text-2xl">{label}</span>
               {live && <span className="pulse-dot ml-0.5 self-center text-live" aria-label="en direct" />}
             </Link>
           );
