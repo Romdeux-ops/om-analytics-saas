@@ -2,7 +2,8 @@ import { unstable_cache } from "next/cache";
 import { currentSeasonYear } from "@om/db/season";
 import { resolveTeamName } from "@/src/lib/data/lineup";
 import { FOOTBALL_CACHE_TAG } from "@/src/lib/data/football";
-import { fetchEspn, getSettledSheet, type EspnLeague } from "@/src/lib/data/match-sheets";
+import { ESPN_LEAGUES, espnDay, fetchEspn, getSettledSheet, type EspnLeague } from "@/src/lib/data/match-sheets";
+import type { MatchView } from "@om/db";
 import type { SeasonGoal, SeasonMatch, Side, SideMatchStats } from "@/src/lib/preview/season-stats";
 
 interface EspnDetail {
@@ -18,6 +19,7 @@ interface EspnDetail {
 interface EspnCompetitor {
   homeAway: Side;
   score?: string;
+  shootoutScore?: number;
   team: { id: string; displayName: string };
   statistics?: { name: string; displayValue: string }[];
 }
@@ -26,7 +28,7 @@ interface EspnEvent {
   id: string;
   date: string;
   competitions: {
-    status: { type: { completed: boolean } };
+    status: { type: { completed: boolean; name?: string } };
     competitors: EspnCompetitor[];
     details?: EspnDetail[];
   }[];
@@ -60,6 +62,7 @@ export function parseEvent(event: EspnEvent): SeasonMatch | null {
       side: d.team?.id === home.team.id ? ("home" as const) : ("away" as const),
       // « 45'+2' » reste en première période, « 90'+4' » compte comme la 90e.
       minute: parseInt(d.clock?.displayValue ?? "0", 10) || 0,
+      clock: d.clock?.displayValue ?? "",
       scorer: d.athletesInvolved?.[0]?.displayName ?? null,
       penalty: d.penaltyKick === true,
       ownGoal: d.ownGoal === true,
@@ -67,6 +70,10 @@ export function parseEvent(event: EspnEvent): SeasonMatch | null {
 
   const homeStats = sideStats(home);
   const awayStats = sideStats(away);
+  const shootout =
+    home.shootoutScore !== undefined && away.shootoutScore !== undefined
+      ? { home: home.shootoutScore, away: away.shootoutScore }
+      : null;
   return {
     id: event.id,
     date: new Date(event.date).toISOString(),
@@ -75,6 +82,8 @@ export function parseEvent(event: EspnEvent): SeasonMatch | null {
     homeGoals: Number(home.score) || 0,
     awayGoals: Number(away.score) || 0,
     goals,
+    shootout,
+    extraTime: comp.status.type.name === "STATUS_FINAL_AET",
     stats: homeStats && awayStats ? { home: homeStats, away: awayStats } : null,
   };
 }
@@ -90,30 +99,66 @@ export function seasonMonths(seasonYear: number, now: Date): string[] {
   return months;
 }
 
-function loadMonth(league: EspnLeague, month: string, isCurrent: boolean): Promise<SeasonMatch[]> {
+const DAY_MS = 86_400_000;
+
+/** Mois encore susceptible de changer : le mois en cours, et le précédent pendant ses trois premiers jours. */
+const isWarm = (month: string, now: Date) => month >= espnDay(new Date(now.getTime() - 3 * DAY_MS)).slice(0, 6);
+
+function loadMonth(league: EspnLeague, month: string, now: Date): Promise<SeasonMatch[]> {
   return unstable_cache(
     async () => {
       const data = await fetchEspn<{ events?: EspnEvent[] }>(league, `scoreboard?dates=${month}&limit=300`);
       return (data.events ?? []).flatMap((e) => parseEvent(e) ?? []);
     },
-    [`season-month-v1-${league}-${month}`],
-    isCurrent ? { revalidate: 1800, tags: [FOOTBALL_CACHE_TAG] } : { revalidate: 86_400 },
+    [`season-month-v2-${league}-${month}`],
+    isWarm(month, now) ? { revalidate: 1800, tags: [FOOTBALL_CACHE_TAG] } : { revalidate: 86_400 },
   )();
 }
 
 /**
- * Matchs terminés de la saison en cours, avec buteurs, minutes et statistiques.
+ * Le match chez ESPN, s'il est terminé : buteurs, statistiques, tirs au but. Mêmes données que
+ * `getSeasonMatches`, pour les trois compétitions. Null si la source ne le donne pas ou ne répond pas.
+ */
+export async function getPlayedMatch(match: MatchView): Promise<SeasonMatch | null> {
+  const league = ESPN_LEAGUES[match.competition];
+  const kickoff = new Date(match.date);
+  try {
+    const played = await loadMonth(league, espnDay(kickoff).slice(0, 6), new Date());
+    return findPlayed(match, played);
+  } catch (error) {
+    console.warn(`[season-matches] ${league} : match ${match.id} indisponible :`, error);
+    return null;
+  }
+}
+
+/** Par identifiant quand il vient d'ESPN (Europe, Coupe), sinon par affiche, à deux jours près. */
+export function findPlayed(
+  match: Pick<MatchView, "external_id" | "home_team_name" | "away_team_name" | "date">,
+  played: readonly SeasonMatch[],
+): SeasonMatch | null {
+  if (match.external_id?.startsWith("espn:")) {
+    return played.find((m) => `espn:${m.id}` === match.external_id) ?? null;
+  }
+  const home = resolveTeamName(match.home_team_name);
+  const away = resolveTeamName(match.away_team_name);
+  const kickoff = new Date(match.date).getTime();
+  return (
+    played.find(
+      (m) => m.home === home && m.away === away && Math.abs(new Date(m.date).getTime() - kickoff) < 2 * DAY_MS,
+    ) ?? null
+  );
+}
+
+/**
+ * Matchs terminés d'une saison (par défaut celle en cours), avec buteurs, minutes et statistiques.
  * Un mois manquant fausserait les totaux : en cas d'échec on renvoie une liste vide
  * et l'avant-match se contente des données déjà en base.
  */
-export async function getSeasonMatches(league: EspnLeague): Promise<SeasonMatch[]> {
+export async function getSeasonMatches(league: EspnLeague, seasonYear = currentSeasonYear()): Promise<SeasonMatch[]> {
   const now = new Date();
-  const months = seasonMonths(currentSeasonYear(now), now);
-  // En début de mois, le précédent reste rafraîchi souvent : ses derniers matchs viennent de se jouer.
-  const warm = now.getUTCDate() <= 3 ? 2 : 1;
+  const months = seasonMonths(seasonYear, now);
   try {
-
-    const lists = await Promise.all(months.map((m, i) => loadMonth(league, m, i >= months.length - warm)));
+    const lists = await Promise.all(months.map((m) => loadMonth(league, m, now)));
     const byId = new Map(lists.flat().map((m) => [m.id, m]));
     return [...byId.values()];
   } catch (error) {

@@ -11,6 +11,8 @@ interface CoachesFaceOffSectionProps {
   awayCoach: CoachProfile;
   homeTeamName: string;
   awayTeamName: string;
+  /** Match terminé : le nom de l'entraîneur d'alors n'est pas conservé. */
+  finished?: boolean;
 }
 
 export const CoachesFaceOffSection = memo(function CoachesFaceOffSection({
@@ -18,24 +20,37 @@ export const CoachesFaceOffSection = memo(function CoachesFaceOffSection({
   awayCoach,
   homeTeamName,
   awayTeamName,
+  finished = false,
 }: CoachesFaceOffSectionProps) {
   return (
     <section>
       <SectionHeading
         index="04"
         title="Le duel des bancs"
-        subtitle="Schéma et style observés sur les matchs joués cette saison"
+        subtitle={
+          finished ? "Schéma et style observés avant ce match" : "Schéma et style observés sur les matchs joués cette saison"
+        }
       />
 
       <div className="grid md:grid-cols-2">
-        <CoachColumn coach={homeCoach} teamName={shortTeamName(homeTeamName)} isHome />
-        <CoachColumn coach={awayCoach} teamName={shortTeamName(awayTeamName)} isHome={false} />
+        <CoachColumn coach={homeCoach} teamName={shortTeamName(homeTeamName)} isHome finished={finished} />
+        <CoachColumn coach={awayCoach} teamName={shortTeamName(awayTeamName)} isHome={false} finished={finished} />
       </div>
     </section>
   );
 });
 
-function CoachColumn({ coach, teamName, isHome }: { coach: CoachProfile; teamName: string; isHome: boolean }) {
+function CoachColumn({
+  coach,
+  teamName,
+  isHome,
+  finished,
+}: {
+  coach: CoachProfile;
+  teamName: string;
+  isHome: boolean;
+  finished: boolean;
+}) {
   const { formation, style } = coach;
   return (
     <article className={cn("flex flex-col", isHome ? "md:border-r md:border-ink md:pr-8" : "mt-10 md:mt-0 md:pl-8")}>
@@ -43,7 +58,7 @@ function CoachColumn({ coach, teamName, isHome }: { coach: CoachProfile; teamNam
         {isHome ? "Domicile" : "Extérieur"} · Entraîneur · {teamName}
       </p>
       <h4 className={cn("display mt-2 text-5xl md:text-6xl", coach.name ? "text-ink" : "text-ink/40")}>
-        {coach.name ?? "Non renseigné"}
+        {coach.name ?? (finished ? "Nom non conservé" : "Non renseigné")}
       </h4>
 
       <div className="mt-5 grid grid-cols-[auto_1fr] border-y border-ink">

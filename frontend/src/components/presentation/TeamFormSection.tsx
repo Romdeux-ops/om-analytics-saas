@@ -15,6 +15,8 @@ interface TeamFormSectionProps {
   competition?: "ligue1" | "europa" | "coupe";
   /** Format court, ex. "2026/27". */
   season: string;
+  /** Forme arrêtée au coup d'envoi, et non celle du jour. */
+  atKickoff?: boolean;
 }
 
 export const TeamFormSection = memo(function TeamFormSection({
@@ -24,6 +26,7 @@ export const TeamFormSection = memo(function TeamFormSection({
   awayTeamName,
   competition = "ligue1",
   season,
+  atKickoff = false,
 }: TeamFormSectionProps) {
   const homeShort = shortTeamName(homeTeamName);
   const awayShort = shortTeamName(awayTeamName);
@@ -35,14 +38,14 @@ export const TeamFormSection = memo(function TeamFormSection({
     <section>
       <SectionHeading
         index="01"
-        title="La forme du moment"
+        title={atKickoff ? "La forme au coup d'envoi" : "La forme du moment"}
         subtitle={`${matchCount > 0 ? `${matchCount} match${matchCount > 1 ? "s" : ""}` : "Rencontres"} · ${compLabel} uniquement`}
         action={<span className="bg-ink px-2 py-1 text-paper">Filtré {compLabel} {season}</span>}
       />
 
       <div className="grid md:grid-cols-2">
-        <TeamFormColumn teamName={homeShort} canonical={homeTeamName} form={homeForm} isHome isEuropa={isEuropa} />
-        <TeamFormColumn teamName={awayShort} canonical={awayTeamName} form={awayForm} isHome={false} isEuropa={isEuropa} />
+        <TeamFormColumn teamName={homeShort} canonical={homeTeamName} form={homeForm} isHome isEuropa={isEuropa} atKickoff={atKickoff} />
+        <TeamFormColumn teamName={awayShort} canonical={awayTeamName} form={awayForm} isHome={false} isEuropa={isEuropa} atKickoff={atKickoff} />
       </div>
 
       {/* Un club sans match suivi (amateur en Coupe) n'a pas « 0 but » : il n'a pas de chiffres. */}
@@ -91,12 +94,14 @@ function TeamFormColumn({
   form,
   isHome,
   isEuropa = false,
+  atKickoff,
 }: {
   teamName: string;
   canonical: string;
   form: TeamFormData;
   isHome: boolean;
   isEuropa?: boolean;
+  atKickoff: boolean;
 }) {
   const maxPoints = form.matches.length * 3;
   const pointsText = isEuropa
@@ -125,7 +130,9 @@ function TeamFormColumn({
       <ul>
         {form.matches.length === 0 ? (
           <li className="editorial py-6 text-lg text-ink/60">
-            {isEuropa
+            {atKickoff
+              ? `Aucun match ${isEuropa ? "d'Europa League" : "de Ligue 1"} avant celui-ci.`
+              : isEuropa
               ? "Aucun match d'Europa League enregistré pour le moment."
               : "Aucun match de Ligue 1 cette saison."}
           </li>

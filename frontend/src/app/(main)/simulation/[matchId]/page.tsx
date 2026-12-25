@@ -6,6 +6,7 @@ import { getMatch } from "@/src/lib/data/match";
 import { getMatchPresentationData } from "@/src/lib/data/match-presentation";
 import { getMatchCommunityData } from "@/src/lib/predictions/queries.server";
 import type { MatchViewTab } from "@/src/components/presentation/MatchPresentationView";
+import { hasKickedOff } from "@/src/lib/predictions/window";
 import { pageMetadata } from "@/src/lib/site";
 import { fullTeamName, shortTeamName } from "@/src/lib/ui/teams";
 
@@ -28,9 +29,12 @@ export async function generateMetadata({ params }: SimulationPageProps): Promise
   const match = await getMatch(matchId);
   if (!match) return { title: "Match introuvable", robots: { index: false } };
 
+  const affiche = `${fullTeamName(match.home_team_name)} – ${fullTeamName(match.away_team_name)}`;
   return pageMetadata({
     title: `${shortTeamName(match.home_team_name)} – ${shortTeamName(match.away_team_name)}`,
-    description: `Avant-match ${fullTeamName(match.home_team_name)} – ${fullTeamName(match.away_team_name)} : forme, classement, compositions probables et simulation.`,
+    description: hasKickedOff(match)
+      ? `${affiche} : le match, les notes et les pronos des supporters.`
+      : `Avant-match ${affiche} : forme, classement, compositions probables et simulation.`,
     path: `/simulation/${match.id}`,
   });
 }
@@ -50,7 +54,7 @@ export default async function SimulationPage({ params, searchParams }: Simulatio
   }
 
   const presentationData = await getMatchPresentationData(match);
-  const community = await getMatchCommunityData(match);
+  const community = await getMatchCommunityData(match, presentationData.phase === "after");
   const initialTab = TABS.find((t) => t === tab);
 
   return <MatchPresentationView data={presentationData} community={community} initialTab={initialTab} />;

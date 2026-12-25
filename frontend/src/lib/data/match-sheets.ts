@@ -57,7 +57,7 @@ interface EspnDay {
 }
 
 /** Les journées d'ESPN suivent l'heure de New York. */
-const espnDay = (date: Date) =>
+export const espnDay = (date: Date) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(date).replaceAll("-", "");
 
 /**

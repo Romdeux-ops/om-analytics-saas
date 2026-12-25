@@ -197,7 +197,7 @@ const FALLBACK_LIGUE1_FORM: Record<string, FormMatchItem[]> = {
   ],
 };
 
-function calculateAggregates(
+export function summarizeForm(
   teamName: string,
   canonicalName: string,
   matches: FormMatchItem[],
@@ -244,7 +244,7 @@ export async function getTeamLigue1Form(teamName: string): Promise<TeamFormData>
 
   if (!espnId) {
     const fallback = FALLBACK_LIGUE1_FORM[canonicalName] ?? [];
-    return calculateAggregates(teamName, canonicalName, fallback);
+    return summarizeForm(teamName, canonicalName, fallback);
   }
 
   return unstable_cache(
@@ -313,7 +313,7 @@ export async function getTeamLigue1Form(teamName: string): Promise<TeamFormData>
         });
 
         if (parsedMatches.length > 0) {
-          return calculateAggregates(teamName, canonicalName, parsedMatches);
+          return summarizeForm(teamName, canonicalName, parsedMatches);
         }
       } catch (err) {
         console.warn(`[team-form] Impossible de charger la forme ESPN pour ${teamName}, repli local:`, err);
@@ -321,7 +321,7 @@ export async function getTeamLigue1Form(teamName: string): Promise<TeamFormData>
 
       // Repli sur données locales
       const fallback = FALLBACK_LIGUE1_FORM[canonicalName] ?? [];
-      return calculateAggregates(teamName, canonicalName, fallback);
+      return summarizeForm(teamName, canonicalName, fallback);
     },
     [`team-form-l1-${canonicalName}`],
     { revalidate: 3600, tags: ["team-form"] },
@@ -515,7 +515,7 @@ export async function getTeamEuropaForm(teamName: string): Promise<TeamFormData>
             });
 
             if (parsedMatches.length > 0) {
-              const agg = calculateAggregates(teamName, canonicalName, parsedMatches);
+              const agg = summarizeForm(teamName, canonicalName, parsedMatches);
               const result: TeamFormData = {
                 ...agg,
                 competition: "europa",
@@ -530,7 +530,7 @@ export async function getTeamEuropaForm(teamName: string): Promise<TeamFormData>
       }
 
       const fallback = FALLBACK_EUROPA_FORM[canonicalName] ?? [];
-      const agg = calculateAggregates(teamName, canonicalName, fallback);
+      const agg = summarizeForm(teamName, canonicalName, fallback);
       const result: TeamFormData = {
         ...agg,
         competition: "europa",

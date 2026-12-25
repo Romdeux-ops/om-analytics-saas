@@ -50,13 +50,14 @@ jobs:
           bun run model:check-log
           (cd packages/football-sync && bun scripts/check-squad-stats.ts)
 
-      - name: Contrôles — fraîcheur, avant-match, compositions et duel contre le modèle
+      - name: Contrôles — fraîcheur, avant-match, compositions, duel et page de match
         working-directory: frontend
         run: |
           bun run scripts/check-freshness.ts
           bun run scripts/check-preview.ts
           bun run scripts/check-lineups.ts
           bun run scripts/check-duel.ts
+          bun run scripts/check-match-page.ts
 
       # Compilation seule (serveur et client), sans pré-rendu : les pages lisent la base au pré-rendu,
       # et la CI n'en a pas. Sans cache .next, /effectif échouait faute de DATABASE_URL.

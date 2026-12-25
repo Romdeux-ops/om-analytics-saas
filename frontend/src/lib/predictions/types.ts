@@ -111,13 +111,35 @@ export interface MatchRatingsData {
   players: RateablePlayer[];
   mine: Record<string, number>;
   myMotm: string | null;
+  /** Faux si la lecture des votes a échoué : une liste vide ne veut alors pas dire « aucun vote ». */
+  votesReadable: boolean;
   summary: PlayerRatingSummary[];
   motm: MotmSummary[];
 }
 
+/** Qui a vu juste sur un match terminé. */
+export interface MatchPredictors {
+  /** Pronos corrigés ; 0 tant que la synchro n'a pas attribué les points. */
+  scored: number;
+  exactCount: number;
+  outcomeCount: number;
+  /** Auteurs du score exact, au plus `WRAP_UP_SIZE`. */
+  exact: { userId: string; displayName: string }[];
+}
+
+export interface MatchWrapUp {
+  /** null : lecture impossible. */
+  predictors: MatchPredictors | null;
+  /** Tête du classement de la saison. */
+  leaderboard: LeaderboardEntry[];
+}
+
 export interface MatchCommunityData {
+  userId: string | null;
   prediction: MatchPredictionData;
   ratings: MatchRatingsData;
+  /** Bilan des pronos, une fois le match terminé. */
+  wrapUp: MatchWrapUp | null;
 }
 
 export interface LeaderboardEntry {

@@ -13,6 +13,8 @@ interface StandingsComparisonSectionProps {
   homeTeamName: string;
   awayTeamName: string;
   competition?: "ligue1" | "europa" | "coupe";
+  /** Classement recalculé au coup d'envoi, et non celui du jour. */
+  atKickoff?: boolean;
 }
 
 function zoneStatus(standing: StandingRow, isEuropa: boolean): string {
@@ -34,6 +36,7 @@ export const StandingsComparisonSection = memo(function StandingsComparisonSecti
   homeTeamName,
   awayTeamName,
   competition = "ligue1",
+  atKickoff = false,
 }: StandingsComparisonSectionProps) {
   const homeShort = shortTeamName(homeTeamName);
   const awayShort = shortTeamName(awayTeamName);
@@ -48,7 +51,9 @@ export const StandingsComparisonSection = memo(function StandingsComparisonSecti
         index="02"
         title={`Classement ${isEuropa ? "Europa League" : "Ligue 1"}`}
         subtitle={
-          isEuropa
+          atKickoff
+            ? "Au coup d'envoi · recalculé sur les résultats de la saison"
+            : isEuropa
             ? "Phase de ligue UEFA (36 clubs) · position officielle"
             : competition === "coupe"
               ? "En championnat, cette saison"
@@ -61,7 +66,9 @@ export const StandingsComparisonSection = memo(function StandingsComparisonSecti
         <p className="editorial py-6 text-lg text-ink/60">
           {competition === "coupe"
             ? `${!homeStanding ? homeShort : awayShort} ne joue pas en Ligue 1 : pas de comparaison possible.`
-            : `Données de classement non disponibles pour ${!homeStanding ? homeShort : awayShort}.`}
+            : atKickoff
+              ? `${!homeStanding ? homeShort : awayShort} n'avait encore joué aucun match avant celui-ci.`
+              : `Données de classement non disponibles pour ${!homeStanding ? homeShort : awayShort}.`}
         </p>
       ) : (
         <>
@@ -117,7 +124,7 @@ function ClubHead({
   );
 }
 
-function CompareRow({
+export function CompareRow({
   label,
   home,
   away,
