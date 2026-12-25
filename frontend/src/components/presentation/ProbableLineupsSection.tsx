@@ -4,8 +4,10 @@ import { memo, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import { LineupPitch, SubstitutesBench } from "@/src/components/simulation/LineupPitch";
+import { SheetAbsencesSection } from "@/src/components/simulation/SheetAbsencesSection";
 import { UnavailablePlayersSection } from "@/src/components/simulation/UnavailablePlayersSection";
 import { areOfficial, isOfficial, originLabel } from "@/src/lib/lineup/origin";
+import type { MatchPresentationData } from "@/src/lib/data/match-presentation";
 import { cn } from "@/src/lib/ui/cn";
 import { shortTeamName } from "@/src/lib/ui/teams";
 import type { AbsenceReason, Formation, LineupSlot, MatchLineups, ProbableLineup, RosterPlayer } from "@/src/lib/types/lineup";
@@ -26,6 +28,8 @@ const AVAILABLE_FORMATIONS: Formation[] = [
 
 interface ProbableLineupsSectionProps {
   lineups: MatchLineups | null;
+  sheetAbsences: MatchPresentationData["sheetAbsences"];
+  matchDate: Date;
   homeTeamName: string;
   awayTeamName: string;
   matchId?: number;
@@ -37,6 +41,8 @@ interface ProbableLineupsSectionProps {
 
 export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   lineups,
+  sheetAbsences,
+  matchDate,
   homeTeamName,
   awayTeamName,
   matchId,
@@ -200,7 +206,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
     }
 
     const newUnavailable = prevUnavailable.filter((u) => u.player.id !== player.id);
-    newUnavailable.push({ player, reason });
+    newUnavailable.push({ player, reason, source: "staff", asOf: new Date().toISOString() });
 
     const updatedLineups: MatchLineups = {
       ...lineups,
@@ -251,6 +257,8 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
       return {
         ...u,
         reason: u.reason === "injured" ? ("suspended" as const) : ("injured" as const),
+        source: "staff" as const,
+        asOf: new Date().toISOString(),
       };
     });
 
@@ -349,6 +357,12 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
             setEditingTeam(teamKey);
             setIsAbsenceModalOpen(true);
           }}
+        />
+
+        <SheetAbsencesSection
+          absences={sheetAbsences[teamKey]}
+          declaredIds={(lineup.unavailable ?? []).map((u) => u.player.id)}
+          matchDate={matchDate}
         />
       </div>
     );

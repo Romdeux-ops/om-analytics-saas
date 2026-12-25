@@ -41,11 +41,12 @@ jobs:
             (cd "packages/$pkg" && bunx tsc --noEmit -p .)
           done
 
-      - name: Contrôles — synchro, entraîneurs, droits, pronos, journal prospectif, fin de saison, effectif, audit des données
+      - name: Contrôles — synchro, entraîneurs, droits, pronos, journal prospectif, fin de saison, effectif, feuilles de match, audit des données
         run: |
           bun run matches:check-sync
           bun run matches:check-coaches
           bun run db:check-access
+          bun run sheets:check
           bun run standings:check-zones
           bun run data:check-audit
           bun run predictions:check-scoring

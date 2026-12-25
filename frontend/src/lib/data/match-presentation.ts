@@ -1,10 +1,12 @@
 import type { MatchView } from "@om/db";
+import type { SheetAbsence } from "@om/db/match-sheet";
 import { currentSeasonYear } from "@om/db/season";
 import { getOmFixtures } from "@/src/lib/data/calendar";
 import { getCompetition, getLigue1Standings, getEuropaStandings } from "@/src/lib/data/competitions";
 import { getMatchForm, type TeamFormData } from "@/src/lib/data/team-form";
 import { getMatchLineups, type LastMatch } from "@/src/lib/data/match-lineups";
 import { ESPN_LEAGUES } from "@/src/lib/data/match-sheets";
+import { getSheetAbsences } from "@/src/lib/data/sheet-absences";
 import type { CoachProfile } from "@/src/lib/data/coaches";
 import { getMatchPress, readOverrides, readTimeOf, type MatchEditorialPreview } from "@/src/lib/data/match-preview";
 import { getPlayedMatch, getSeasonMatches, getUsualFormation } from "@/src/lib/data/season-matches";
@@ -95,6 +97,8 @@ export interface MatchPresentationData extends MatchMoment {
   homeCoach: CoachProfile;
   awayCoach: CoachProfile;
   lineups: MatchLineups | null;
+  /** Absents déduits de la feuille officielle (Ligue 1 seulement). null : on ne sait pas. */
+  sheetAbsences: Record<"home" | "away", SheetAbsence[] | null>;
   editorialPreview: MatchEditorialPreview;
   upcomingMatches: MatchView[];
   isNextMatch: boolean;
@@ -221,6 +225,14 @@ export async function getMatchPresentationData(
     getMatchLineups(match, { home: lastOf(homeProfile.matches), away: lastOf(awayProfile.matches) }, customization),
   ]);
 
+  // Seules les feuilles de Ligue 1 sont archivées.
+  const absencesFor = (lineup: ProbableLineup | undefined, { team, matches }: typeof homeProfile) =>
+    competition === "ligue1" ? getSheetAbsences(lineup, team, matches.map((m) => m.id)) : null;
+  const [homeAbsences, awayAbsences] = await Promise.all([
+    absencesFor(lineups?.home, homeProfile),
+    absencesFor(lineups?.away, awayProfile),
+  ]);
+
   // 3. Corrections du staff sur les textes (celles des compositions sont déjà appliquées)
   const overrides = readOverrides(customization?.customEditorial);
 
@@ -338,6 +350,7 @@ export async function getMatchPresentationData(
     homeCoach,
     awayCoach,
     lineups,
+    sheetAbsences: { home: homeAbsences, away: awayAbsences },
     editorialPreview,
     upcomingMatches,
     isNextMatch,

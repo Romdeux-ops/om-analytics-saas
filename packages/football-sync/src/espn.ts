@@ -4,6 +4,7 @@ import type {
   SnapshotStanding,
   SnapshotStandingZone,
 } from "@om/db";
+import type { EspnSheetSide } from "@om/db/match-sheet";
 import { toParisIso } from "./dates";
 import { canonicalTeamName } from "./teams";
 
@@ -189,4 +190,47 @@ export async function fetchEspnStandings(
       };
     })
     .sort((a, b) => a.rank - b.rank);
+}
+
+export interface FinishedMatch {
+  /** « espn:… » */
+  sourceId: string;
+  kickoff: Date;
+  home: string;
+  away: string;
+}
+
+/** Mois « AAAAMM » couverts par une période, dans le fuseau du programme d'ESPN (New York). */
+export function espnMonths(from: Date, to: Date): string[] {
+  const monthOf = (date: Date) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(date).slice(0, 7).replace("-", "");
+  const months = new Set<string>();
+  for (let time = from.getTime(); time < to.getTime(); time += 86_400_000) months.add(monthOf(new Date(time)));
+  return [...months.add(monthOf(to))];
+}
+
+/** Matchs de Ligue 1 terminés dont le coup d'envoi est dans la période, tous clubs confondus. */
+export async function fetchFinishedLigue1Matches(from: Date, to: Date): Promise<FinishedMatch[]> {
+  const matches = new Map<string, FinishedMatch>();
+  for (const month of espnMonths(from, to)) {
+    const path = `/site/v2/sports/soccer/${ESPN_LEAGUES.ligue1}/scoreboard?dates=${month}&limit=300`;
+    for (const event of (await request<EspnSchedule>(path)).events ?? []) {
+      const comp = event.competitions[0];
+      const home = comp?.competitors.find((c) => c.homeAway === "home");
+      const away = comp?.competitors.find((c) => c.homeAway === "away");
+      const kickoff = new Date(event.date);
+      const finished = comp?.status.type.completed && !POSTPONED_STATUSES.has(comp.status.type.name ?? "");
+      if (!finished || !home || !away || kickoff < from || kickoff > to) continue;
+      const sourceId = `espn:${event.id}`;
+      matches.set(sourceId, { sourceId, kickoff, home: teamName(home.team), away: teamName(away.team) });
+    }
+  }
+  return [...matches.values()].sort((a, b) => a.kickoff.getTime() - b.kickoff.getTime());
+}
+
+/** Les deux feuilles d'un match de Ligue 1, telles que publiées. */
+export async function fetchMatchRosters(sourceId: string): Promise<EspnSheetSide[] | undefined> {
+  const eventId = sourceId.replace(/^espn:/, "");
+  const path = `/site/v2/sports/soccer/${ESPN_LEAGUES.ligue1}/summary?event=${eventId}`;
+  return (await request<{ rosters?: EspnSheetSide[] }>(path)).rosters;
 }

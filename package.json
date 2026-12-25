@@ -32,6 +32,9 @@
     "matches:check-sync": "bun run --cwd packages/football-sync matches:check-sync",
     "matches:check-coaches": "bun run --cwd packages/football-sync matches:check-coaches",
     "db:check-access": "bun run --cwd packages/football-sync db:check-access",
+    "sheets:archive": "bun run --cwd packages/football-sync sheets:archive",
+    "sheets:report": "bun run --cwd packages/football-sync sheets:report",
+    "sheets:check": "bun run --cwd packages/football-sync sheets:check",
     "standings:check-zones": "bun run --cwd packages/football-sync standings:check-zones",
     "data:audit": "bun run --cwd packages/football-sync data:audit",
     "data:check-audit": "bun run --cwd packages/football-sync data:check-audit"

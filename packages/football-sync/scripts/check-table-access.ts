@@ -59,6 +59,16 @@ for (const table of READ_ONLY_TABLES) {
   }
 }
 
+// Aucun droit, pas même la lecture : le site lit ces tables avec le rôle propriétaire.
+for (const role of PUBLIC_ROLES) {
+  const granted = await privileges("match_sheets", role);
+  check(`match_sheets : ${role} n'a aucun droit`, granted === "", granted);
+  const message = await refusal(role, "SELECT * FROM match_sheets");
+  check(`match_sheets : lecture refusée à ${role}`, message?.includes("permission denied") === true, message ?? "acceptée");
+}
+const [sheets] = await pg.query<{ rls: boolean }>("SELECT relrowsecurity AS rls FROM pg_class WHERE oid = 'public.match_sheets'::regclass");
+check("match_sheets : RLS active", sheets.rls);
+
 await upsertSimulationParams(pg.db, "ligue1", { version: 2 });
 check(
   "la synchro (rôle propriétaire) écrit et relit toujours",
