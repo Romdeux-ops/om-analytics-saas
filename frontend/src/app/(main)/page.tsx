@@ -14,6 +14,8 @@ export const metadata: Metadata = {
 export default function Home() {
   return (
     <>
+      <h1 className="sr-only">La Une : le programme de match de l&apos;Olympique de Marseille</h1>
+
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-0">
         <div className="lg:col-span-8 lg:pr-10">
           <Suspense fallback={<CardSkeleton rows={4} className="min-h-[420px]" />}>
