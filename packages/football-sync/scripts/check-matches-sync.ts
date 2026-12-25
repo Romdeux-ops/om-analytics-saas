@@ -5,10 +5,8 @@
  * Base embarquée (PGlite, en mémoire) sur laquelle sont rejouées les vraies migrations Supabase,
  * règles d'accès comprises. Aucune base réelle n'est touchée, aucune API n'est appelée.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { getMatchById, getMatchesByExternalIds, getNextOmMatch, type SnapshotFixture } from "@om/db";
-import { createTestDb } from "@om/db/testing";
+import { createSupabaseTestDb, readMigrations } from "@om/db/testing";
 import { kickoffOf, scorePredictions, syncMatchesFromFixtures } from "../src/sync-matches";
 
 let failures = 0;
@@ -17,22 +15,8 @@ function check(label: string, ok: boolean, detail = "") {
   console.log(`${ok ? "✓" : "✗"} ${label}${detail ? ` — ${detail}` : ""}`);
 }
 
-// Ce que Supabase fournit d'office et que les migrations supposent présent.
-const SUPABASE_STUB = `
-  CREATE ROLE service_role;
-  CREATE SCHEMA auth;
-  CREATE TABLE auth.users (id UUID PRIMARY KEY, email TEXT, raw_user_meta_data JSONB);
-  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
-    $$ SELECT NULLIF(current_setting('test.uid', true), '')::uuid $$;
-  GRANT USAGE ON SCHEMA auth, public TO anon, authenticated, service_role;
-  CREATE PUBLICATION supabase_realtime;
-`;
 const NEW_MIGRATION = "20261214190000_matches_competition.sql";
-const dir = join(import.meta.dir, "../../../supabase/migrations");
-const read = (file: string) => readFileSync(join(dir, file), "utf8");
-const before = readdirSync(dir).filter((f) => f.endsWith(".sql") && f < NEW_MIGRATION).sort();
-
-const pg = await createTestDb([SUPABASE_STUB, ...before.map(read)]);
+const pg = await createSupabaseTestDb(NEW_MIGRATION);
 const { db } = pg;
 
 // --- État d'avant la migration : dates figées, aucune compétition -----------------------------
@@ -48,7 +32,7 @@ await pg.exec(`
   ) AS v(home, away, date, played, hs, aws)
   JOIN clubs h ON h.name = v.home JOIN clubs a ON a.name = v.away;
 `);
-await pg.exec(read(NEW_MIGRATION));
+for (const sql of readMigrations({ from: NEW_MIGRATION })) await pg.exec(sql);
 
 interface Row {
   id: number; competition: string; external_id: string | null; date: Date; time_tbd: boolean; postponed: boolean;

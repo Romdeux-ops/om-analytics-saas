@@ -96,6 +96,9 @@ export const matches = pgTable("matches", {
   played: boolean("played").notNull().default(false),
   homeScore: integer("home_score").notNull().default(0),
   awayScore: integer("away_score").notNull().default(0),
+  /** Entraîneurs de ce match : suivis par la synchro jusqu'au coup d'envoi, puis figés. null : inconnu. */
+  homeCoach: text("home_coach"),
+  awayCoach: text("away_coach"),
   matchLog: jsonb("match_log").$type<MatchEvent[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

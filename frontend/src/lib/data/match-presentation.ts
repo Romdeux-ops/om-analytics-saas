@@ -249,12 +249,9 @@ export async function getMatchPresentationData(
     canonical: string,
     formation: CoachProfile["formation"],
   ): CoachProfile => ({
-    // `clubs.coach` est l'entraîneur du jour : après le match, seul un nom saisi par le staff pour ce match est sûr.
     name:
-      (side === "home"
-        ? overrides.homeCoach ?? (finished ? null : match.home_coach)
-        : overrides.awayCoach ?? (finished ? null : match.away_coach)
-      )?.trim() || null,
+      (side === "home" ? overrides.homeCoach ?? match.home_coach : overrides.awayCoach ?? match.away_coach)?.trim() ||
+      null,
     formation,
     style: styleOf(league, canonical),
   });

@@ -21,6 +21,19 @@ Le score retenu pour les pronos est celui de la source, prolongation comprise, s
 
 Contrôle sans toucher à une vraie base : `bun run matches:check-sync`.
 
+## L'entraîneur de chaque match
+
+`clubs.coach` donne l'entraîneur du jour. La synchro le recopie dans `matches.home_coach` et `matches.away_coach` tant
+que le match n'a pas commencé, puis n'y touche plus. Un match reporté est suivi jusqu'à sa nouvelle date.
+
+- Source : football-data.org, pour les 18 clubs de Ligue 1 seulement, corrigée par `COACH_CORRECTIONS`
+  (`packages/football-sync/src/coaches.ts`). Un adversaire européen ou amateur reste sans nom.
+- Un nom faux au coup d'envoi le reste : le staff peut le corriger sur la page du match, sa saisie est prioritaire.
+- Un match déjà joué sans nom n'en reçoit jamais.
+
+Contrôle sans toucher à une vraie base : `bun run matches:check-coaches`. Droits d'accès aux tables que seule la synchro
+écrit : `bun run db:check-access`.
+
 ## La course à l'Europe
 
 La probabilité que l'OM finisse dans les 3 premiers est recalculée dès que le classement de Ligue 1 change, même sans

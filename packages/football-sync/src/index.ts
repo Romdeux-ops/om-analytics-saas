@@ -21,7 +21,7 @@ import { fetchLigue1, fetchLigue1Coaches } from "./football-data";
 import { fetchPressArticles } from "./news";
 import { PredictionLogError, refreshSimulationModel } from "./simulation-model";
 import { publishSeasonProjection } from "./season-projection";
-import { scorePredictions, syncClubCoaches, syncMatchesFromFixtures } from "./sync-matches";
+import { recordMatchCoaches, scorePredictions, syncClubCoaches, syncMatchesFromFixtures } from "./sync-matches";
 import { syncSquadStats } from "./sync-players";
 import { ESPN_TEAM_IDS, canonicalTeamName } from "./teams";
 
@@ -233,8 +233,8 @@ async function main() {
   }
 
   const modelToken = process.env.FOOTBALL_DATA_TOKEN;
+  // Entraîneurs : un échec laisse les noms connus en place et n'interrompt pas la synchro.
   if (modelToken) {
-    // Entraîneurs : un échec laisse les noms connus en place et n'interrompt pas la synchro.
     try {
       const coaches = await fetchLigue1Coaches(modelToken, seasonYear);
       if (db) written += await syncClubCoaches(db, coaches);
@@ -242,7 +242,21 @@ async function main() {
     } catch (error) {
       console.warn("⚠ entraîneurs non mis à jour :", error);
     }
+  }
 
+  // Après les clubs, pour consigner les derniers noms connus. Un nom non consigné avant le coup d'envoi est perdu.
+  if (db) {
+    try {
+      const recorded = await recordMatchCoaches(db);
+      console.log(`✓ entraîneurs consignés : ${recorded} match(s) mis à jour`);
+      written += recorded;
+    } catch (error) {
+      failures++;
+      console.error("✗ entraîneurs des matchs non consignés :", error);
+    }
+  }
+
+  if (modelToken) {
     // Modèle de prédiction : régénéré dès que de nouveaux résultats de Ligue 1 sont connus.
     // Un échec de régénération (API indisponible) ne fait pas échouer la synchro du calendrier : le site
     // retombe sur les derniers paramètres connus. En revanche un journal prospectif incomplet est une
