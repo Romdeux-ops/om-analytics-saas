@@ -312,6 +312,14 @@ Tous sont dans `MatchSimulationInput.model` (ou dans le JSON complet côté serv
 | Origine du multiplex | `MultiplexFixture.source` | « calendrier » ou « illustratif » |
 | Matchs de la journée déjà joués | `SimulationModelData.played` | score réel de football-data.org, jamais simulé |
 | Mention de prudence | `provenance.highConfidence` | calibration mesurée au-dessus de 70 % dans le dernier backtest |
+| Explication « Pourquoi 45 % ? » | `SimulationModelData.explanation` | recalcul de la prédiction, facteurs neutralisés |
+
+**« Pourquoi 45 % ? »** (`packages/match-model/src/explain.ts`). Le point de départ est l'affiche de deux clubs moyens sur
+terrain neutre. Quatre facteurs l'en éloignent : le niveau (forces attendues d'après l'Elo), le domicile, puis ce que les
+attaques et les défenses ajoutent à ce niveau attendu. Neutraliser les facteurs l'un après l'autre donnerait des parts qui
+dépendent de l'ordre. On prend donc la moyenne sur tous les ordres (valeur de Shapley) : les parts s'additionnent jusqu'à
+la prédiction. L'incertitude sur les forces et ρ restent en place dans tous les calculs. Ces parts décrivent le modèle, pas
+les causes d'un résultat, et n'existent que pour la Ligue 1.
 
 Affichage avant le match : chaque pourcentage est suivi de son intervalle à 90 % (« 72 %, entre 59 et 83 % »).
 Quand l'issue la plus probable atteint 70 %, une mention de prudence cite la calibration mesurée (77 % annoncés,

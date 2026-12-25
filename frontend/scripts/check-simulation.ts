@@ -2,10 +2,11 @@
  * Contrôles de cohérence du cœur de simulation (pas de framework de test dans le projet).
  * Usage : `bun scripts/check-simulation.ts` depuis `frontend/`.
  */
-import { gridMeans, gridOutcome } from "@om/match-model";
+import { EXPLANATION_FACTORS, explainPrediction, gridMeans, gridOutcome } from "@om/match-model";
 import { REFERENCE_PARAMS } from "@om/match-model/reference-params";
 import { DEFAULT_ENGINE, ENGINES, runSimulation, buildSimTeam, syncedTime } from "@/src/lib/simulation";
 import { liveContextOf, liveStateFromEvents, winProbabilityAt } from "@/src/lib/simulation/engines/dixon-coles";
+import { explainWin, explanationSentence } from "@/src/lib/simulation/explanation";
 import { liveOutcome } from "@/src/lib/simulation/live";
 import { buildModelInput, buildSimulationModelData } from "@/src/lib/simulation/model-input";
 import { applyLiveResults } from "@/src/lib/simulation/standings";
@@ -421,6 +422,57 @@ check("un match simulé en moins de 20 ms (navigateur : 1 + 8 matchs)", msPerMat
   let moved = 0;
   for (let seed = 1; seed <= 300; seed++) if (skeleton(runSimulation(calibratedInput, seed)) !== skeleton(runSimulation(noBench, seed))) moved += 1;
   check("remplacements sans effet sur les buts, les cartons ni les probabilités, à graine égale (300 graines)", moved === 0);
+}
+
+// 13. « Pourquoi 45 % ? » : les parts s'additionnent jusqu'à la prédiction, sur toutes les affiches possibles.
+{
+  const clubs = Object.keys(params.teams);
+  let sumError = 0;
+  let massError = 0;
+  let displayError = 0;
+  let homeAdvantageWrong = 0;
+  let pairs = 0;
+  for (const home of clubs) {
+    for (const away of clubs) {
+      if (home === away) continue;
+      pairs += 1;
+      const explanation = explainPrediction(params, home, away)!;
+      const target = gridOutcome(buildModelInput(params, home, away)!.grid);
+      const parts = EXPLANATION_FACTORS.map((f) => explanation.contributions[f]);
+      for (const o of ["home", "draw", "away"] as const) {
+        sumError = Math.max(sumError, Math.abs(explanation.baseline[o] + parts.reduce((s, p) => s + p[o], 0) - target[o]));
+      }
+      // Ce qu'un facteur donne à une issue, il le prend aux deux autres.
+      for (const p of parts) massError = Math.max(massError, Math.abs(p.home + p.draw + p.away));
+      if (explanation.contributions.home.home <= 0 || explanation.contributions.home.away >= 0) homeAdvantageWrong += 1;
+      for (const side of ["home", "away"] as const) {
+        const win = explainWin(explanation, side, target[side]);
+        const exact = [explanation.baseline[side], ...parts.map((p) => p[side])];
+        const shown = [win.start, ...win.parts.map((p) => p.points)];
+        if (win.start + win.parts.reduce((s, p) => s + p.points, 0) !== win.total || win.total !== Math.round(target[side] * 100)) displayError += 1;
+        if (shown.some((points, i) => Math.abs(points - 100 * exact[i]) >= 1)) displayError += 1;
+      }
+    }
+  }
+  // Les affiches de la journée viennent d'une grille arrondie hors ligne : l'écart toléré est celui de cet arrondi.
+  check(`explication : point de départ + quatre parts = prédiction (${pairs} affiches)`, sumError < 2e-4, `écart max ${sumError.toExponential(2)}`);
+  check("explication : chaque part se compense entre les trois issues", massError < 1e-12);
+  check("explication : les points affichés s'additionnent exactement, à moins d'un point de leur valeur", displayError === 0);
+  check("explication : recevoir aide toujours l'équipe à domicile", homeAdvantageWrong === 0);
+
+  // Deux clubs moyens : seul le domicile joue. Le nom des clubs et l'ordre du calcul n'entrent pas en compte.
+  const average = { ...params.teams[clubs[0]], att: 0, def: 0, priorAtt: 0, priorDef: 0 };
+  const neutral = explainPrediction({ ...params, teams: { A: average, B: average } }, "A", "B")!;
+  const alone = EXPLANATION_FACTORS.every((f) => f === "home" || Math.abs(neutral.contributions[f].home) < 1e-12);
+  check("explication : deux clubs moyens partent à égalité, seul le domicile les sépare", alone && Math.abs(neutral.baseline.home - neutral.baseline.away) < 1e-12);
+
+  const omSide = omFixture.home === "Marseille" ? "home" : "away";
+  const sentence = explanationSentence(explainWin(explainPrediction(params, omFixture.home, omFixture.away)!, omSide, predicted[omSide]), "l'OM");
+  check("explication : la phrase dit « selon le modèle »", sentence.startsWith("Selon le modèle"), sentence);
+  check(
+    "explication : Ligue 1 uniquement, rien hors du modèle",
+    explainPrediction(params, "Marseille", "Olympiacos") === null && buildSimulationModelData(params, "Marseille", "Olympiacos").explanation === undefined,
+  );
 }
 
 console.log(failures === 0 ? "\nTous les contrôles passent." : `\n${failures} contrôle(s) en échec.`);

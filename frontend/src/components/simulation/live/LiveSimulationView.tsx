@@ -32,6 +32,7 @@ import { Multiplex, MultiplexFeed, type MultiplexCard, type MultiplexFeedEntry }
 import { PlaybackControls } from "./PlaybackControls";
 import { areOfficial } from "@/src/lib/lineup/origin";
 import { SectionTitle, sideTones, teamCode } from "./shared";
+import { WhyProbability } from "./WhyProbability";
 import { WinProbabilityBar } from "./WinProbabilityBar";
 
 export interface LivePlayerSummary {
@@ -364,6 +365,15 @@ function LiveMatch({
               />
             ) : (
               <NoProbabilityNotice />
+            )}
+            {data.simulation?.explanation && (
+              <WhyProbability
+                explanation={data.simulation.explanation}
+                probability={match.frames[0].winProbability}
+                homeName={homeName}
+                awayName={awayName}
+                tones={tones}
+              />
             )}
             <dl className="grid grid-cols-2 border-t border-ink pt-3">
               <div>
