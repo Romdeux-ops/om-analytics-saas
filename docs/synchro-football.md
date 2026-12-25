@@ -31,8 +31,8 @@ que le match n'a pas commencé, puis n'y touche plus. Un match reporté est suiv
 - Un nom faux au coup d'envoi le reste : le staff peut le corriger sur la page du match, sa saisie est prioritaire.
 - Un match déjà joué sans nom n'en reçoit jamais.
 
-Contrôle sans toucher à une vraie base : `bun run matches:check-coaches`. Droits d'accès aux tables que seule la synchro
-écrit : `bun run db:check-access`.
+Contrôle sans toucher à une vraie base : `bun run matches:check-coaches`. Droits d'accès aux tables en lecture seule
+pour le public : `bun run db:check-access`.
 
 ## La course à l'Europe
 
