@@ -8,6 +8,7 @@ import {
 } from "@/src/components/classement/standing-cells";
 import { DataFreshness } from "@/src/components/ui/DataFreshness";
 import { getStandings, standingsAroundOm } from "@/src/lib/data/standings";
+import { getEuropeRace } from "@/src/lib/data/europe-race";
 import { getCompetition, standingsMatchday } from "@/src/lib/data/competitions";
 import { shortTeamName } from "@/src/lib/ui/teams";
 import { cn } from "@/src/lib/ui/cn";
@@ -32,7 +33,7 @@ function StandingLine({ row }: { row: StandingRow }) {
 }
 
 export async function StandingsCard() {
-  const allStandings = await getStandings();
+  const [allStandings, race] = await Promise.all([getStandings(), getEuropeRace()]);
   const standings = standingsAroundOm(allStandings);
   const matchday = standingsMatchday(allStandings);
   const season = getCompetition("ligue1").season;
@@ -63,6 +64,16 @@ export async function StandingsCard() {
           ))}
         </ul>
       </div>
+
+      {race && (
+        <div className="mt-6 flex items-end justify-between gap-4 border-y border-ink py-3">
+          <div className="min-w-0">
+            <p className="label text-ink">OM dans les {race.places}&nbsp;premiers</p>
+            <p className="label mt-1 text-ink/60">{race.trend}</p>
+          </div>
+          <p className="display shrink-0 text-5xl text-accent-text tabular">{race.chance}</p>
+        </div>
+      )}
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-5">
         <div>

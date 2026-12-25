@@ -5,6 +5,7 @@
  */
 import { oddsProportional, seasonLabel, type HistoryMatch } from "./history";
 import { brier, logLoss, outcomeOf, rps, scoreLogLoss, type Outcome } from "./metrics";
+import { mulberry } from "./random";
 
 export interface ProspectiveRow {
   matchId: string;
@@ -51,17 +52,6 @@ export function selectFinalPredictions(rows: readonly ProspectiveRow[]): FinalSe
   }
   kept.sort((a, b) => a.kickoff.getTime() - b.kickoff.getTime());
   return { kept, superseded, late };
-}
-
-function mulberry(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 /** Moyenne et intervalle à 95 % par bootstrap par blocs (un bloc = une journée). */

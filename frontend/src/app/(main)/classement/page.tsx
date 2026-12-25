@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { FixtureList } from "@/src/components/calendrier/FixtureList";
 import { ClassementView } from "@/src/components/classement/ClassementView";
 import { StandingsTable } from "@/src/components/classement/StandingsTable";
+import { EuropeRace } from "@/src/components/classement/EuropeRace";
 import { DrawPlaceholder } from "@/src/components/classement/DrawPlaceholder";
 import { PageSectionHeader } from "@/src/components/layout/PageSectionHeader";
 import { getOmFixtures } from "@/src/lib/data/calendar";
@@ -33,13 +34,16 @@ export default async function ClassementPage() {
   ]);
   const panels = {
     ligue1: (
-      <StandingsTable
-        competition="ligue1"
-        standings={ligue1Standings}
-        title={ligue1.label}
-        season={ligue1.season}
-        badgeLabel={`Journée ${standingsMatchday(ligue1Standings)}`}
-      />
+      <>
+        <StandingsTable
+          competition="ligue1"
+          standings={ligue1Standings}
+          title={ligue1.label}
+          season={ligue1.season}
+          badgeLabel={`Journée ${standingsMatchday(ligue1Standings)}`}
+        />
+        <EuropeRace className="mt-14" />
+      </>
     ),
     europa: (
       <StandingsTable

@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendPredictionLog, getPredictionLogFor, getSimulationParams, upsertSimulationParams, type Db, type PredictionLogEntry } from "@om/db";
+import { appendPredictionLog, getPredictionLogFor, getSimulationParams, seasonCode, upsertSimulationParams, type Db, type PredictionLogEntry } from "@om/db";
 import type { ModelParams } from "@om/match-model";
 import { BACKTEST_COMPONENTS, BACKTEST_HEADLINE, buildModelParams, hyperSignature, predictFixtureFromParams, seasonHyper } from "@om/match-model/fit";
 import { loadHistory } from "@om/match-model/history";
@@ -15,8 +15,6 @@ const LIGUE1_CLUBS = 18;
 /** Le journal prospectif consigne toute affiche de Ligue 1 non jouée dont le coup d'envoi est dans cette fenêtre. */
 export const LOG_WINDOW_DAYS = 14;
 const DAY_MS = 86_400_000;
-
-export const seasonCode = (startYear: number) => `${String(startYear % 100).padStart(2, "0")}${String((startYear + 1) % 100).padStart(2, "0")}`;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 

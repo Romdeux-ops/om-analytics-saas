@@ -177,6 +177,9 @@ L'application sera accessible sur [http://localhost:3000](http://localhost:3000)
 | `bun run db:studio` | Ouvre Drizzle Studio pour explorer la base de données |
 | `bun run football:sync` | Synchronise les données de football (matchs, clubs, classement) |
 | `bun run matches:check-sync` | Contrôle la synchro des matchs (dates, reports, Coupe) sur une base embarquée |
+| `bun run model:europe` | Compare la simulation de fin de saison à la projection des points (`docs/course-europe-resultats.md`) |
+| `bun run season:check` | Contrôle le départage officiel et la simulation de fin de saison |
+| `bun run season:check-projection` | Contrôle la projection « La course à l'Europe » et sa table, sur une base embarquée |
 | `bun run data:audit` | Compare la base, les instantanés synchronisés et ESPN (calendrier, classement, effectif) et affiche les écarts ; `--out fichier.md` écrit le rapport. Lancé chaque jour par `audit-data.yml`, qui ouvre une issue en cas d'écart |
 | `bun run football:sync:press` | Synchronise et filtre les actualités de presse |
 

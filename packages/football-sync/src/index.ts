@@ -20,6 +20,7 @@ import { fetchEspnRoster } from "./espn-roster";
 import { fetchLigue1, fetchLigue1Coaches } from "./football-data";
 import { fetchPressArticles } from "./news";
 import { PredictionLogError, refreshSimulationModel } from "./simulation-model";
+import { publishSeasonProjection } from "./season-projection";
 import { scorePredictions, syncClubCoaches, syncMatchesFromFixtures } from "./sync-matches";
 import { syncSquadStats } from "./sync-players";
 import { ESPN_TEAM_IDS, canonicalTeamName } from "./teams";
@@ -220,6 +221,15 @@ async function main() {
     else console.log(`✓ effectif OM : ${roster.length} joueurs, ${roster.reduce((sum, r) => sum + r.goals, 0)} buts`);
   } catch (error) {
     console.warn("⚠ effectif OM non mis à jour :", error);
+  }
+
+  // Course à l'Europe : un échec laisse la dernière projection en place, la synchro suivante réessaie.
+  if (competitionData.ligue1) {
+    try {
+      if (await publishSeasonProjection(db, competitionData.ligue1.standings, seasonYear)) written++;
+    } catch (error) {
+      console.warn("⚠ course à l'Europe non mise à jour :", error);
+    }
   }
 
   const modelToken = process.env.FOOTBALL_DATA_TOKEN;

@@ -29,7 +29,7 @@ export function SectionHeading({
         )}
         <h2 className="display text-3xl text-ink md:text-4xl">{title}</h2>
       </div>
-      {action && <div className="label shrink-0">{action}</div>}
+      {action && <div className="label max-w-full shrink-0">{action}</div>}
     </div>
   );
 }

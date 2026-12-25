@@ -4,6 +4,7 @@ import {
   footballSnapshots,
   matches,
   predictionLog,
+  seasonProjections,
   simulationParams,
   type PredictionInterval,
   type FootballCompetitionId,
@@ -153,4 +154,36 @@ export async function getPreMatchPredictions(
     )
     .where(inArray(matches.id, [...matchIds]))
     .orderBy(matches.id, desc(predictionLog.writtenAt), desc(predictionLog.id));
+}
+
+export type SeasonProjectionRow = typeof seasonProjections.$inferSelect;
+/** L'heure d'écriture n'en fait pas partie : la base l'impose. */
+export type SeasonProjectionEntry = Omit<SeasonProjectionRow, "id" | "writtenAt">;
+
+export async function appendSeasonProjection(db: ReturnType<typeof createDb>, entry: SeasonProjectionEntry): Promise<void> {
+  await db.insert(seasonProjections).values(entry);
+}
+
+/**
+ * Dernière projection publiée d'une saison, et dernière publiée au cours d'une journée antérieure
+ * (null si aucune : la variation n'existe pas encore).
+ */
+export async function getSeasonProjections(
+  db: ReturnType<typeof createDb>,
+  season: string,
+): Promise<{ latest: SeasonProjectionRow | null; previous: SeasonProjectionRow | null }> {
+  const [latest] = await db
+    .select()
+    .from(seasonProjections)
+    .where(eq(seasonProjections.season, season))
+    .orderBy(desc(seasonProjections.id))
+    .limit(1);
+  if (!latest) return { latest: null, previous: null };
+  const [previous] = await db
+    .select()
+    .from(seasonProjections)
+    .where(and(eq(seasonProjections.season, season), lt(seasonProjections.matchday, latest.matchday)))
+    .orderBy(desc(seasonProjections.id))
+    .limit(1);
+  return { latest, previous: previous ?? null };
 }

@@ -97,3 +97,19 @@ export const predictionLog = pgTable("prediction_log", {
   lambdaHome: doublePrecision("lambda_home").notNull(),
   lambdaAway: doublePrecision("lambda_away").notNull(),
 });
+
+/**
+ * Projections de fin de saison publiées sur le site. Écriture seule, comme `prediction_log` : la variation
+ * affichée compare deux valeurs réellement publiées.
+ */
+export const seasonProjections = pgTable("season_projections", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  season: text("season").notNull(),
+  matchday: integer("matchday").notNull(),
+  matchesPlayed: integer("matches_played").notNull(),
+  writtenAt: timestamp("written_at", { withTimezone: true }).notNull().defaultNow(),
+  standingsHash: text("standings_hash").notNull(),
+  codeCommit: text("code_commit").notNull(),
+  places: integer("places").notNull(),
+  probabilities: jsonb("probabilities").$type<Record<string, number>>().notNull(),
+});
