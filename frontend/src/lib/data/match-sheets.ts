@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import type { MatchView } from "@om/db";
+import { parseMatchSheet, type EspnSheetSide, type MatchSheet } from "@om/db/match-sheet";
 import { resolveTeamName } from "@/src/lib/data/lineup";
-import { parseMatchSheet, type EspnSheetSide, type MatchSheet } from "@/src/lib/lineup/match-sheet";
 import type { CompetitionId } from "@/src/lib/types/competition";
 
 export const ESPN_LEAGUES = {

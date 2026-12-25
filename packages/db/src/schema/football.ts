@@ -1,4 +1,4 @@
-import { bigint, date, doublePrecision, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, date, doublePrecision, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 export type FootballCompetitionId = "ligue1" | "europa" | "coupe";
 
@@ -113,3 +113,33 @@ export const seasonProjections = pgTable("season_projections", {
   places: integer("places").notNull(),
   probabilities: jsonb("probabilities").$type<Record<string, number>>().notNull(),
 });
+
+/** Un joueur inscrit sur une feuille de match, banc compris. */
+export interface SheetAppearance {
+  /** Identifiant du joueur chez la source. */
+  id: string;
+  name: string;
+  starter: boolean;
+  /** Sur 90, hors temps additionnel. 0 : resté sur le banc. */
+  minutes: number;
+  /** Hors buts contre son camp. */
+  goals: number;
+}
+
+/** Feuilles des matchs de Ligue 1 terminés, une ligne par équipe. Table privée : lue par le site, pas par l'API publique. */
+export const matchSheets = pgTable(
+  "match_sheets",
+  {
+    /** Identifiant du match chez la source, préfixé (« espn:… »). */
+    sourceId: text("source_id").notNull(),
+    side: text("side").$type<"home" | "away">().notNull(),
+    season: text("season").notNull(),
+    kickoff: timestamp("kickoff", { withTimezone: true }).notNull(),
+    team: text("team").notNull(),
+    opponent: text("opponent").notNull(),
+    formation: text("formation").notNull(),
+    players: jsonb("players").$type<SheetAppearance[]>().notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.sourceId, table.side] })],
+);

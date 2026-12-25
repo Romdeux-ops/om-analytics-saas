@@ -1,8 +1,9 @@
 import type { MatchCustomizationData, MatchView } from "@om/db";
+import type { SheetSide } from "@om/db/match-sheet";
 import { getProbableLineup, getTeamRoster, resolveTeamName } from "@/src/lib/data/lineup";
 import { getOfficialSheet, getSettledSheet, type EspnLeague } from "@/src/lib/data/match-sheets";
 import { isOfficial } from "@/src/lib/lineup/origin";
-import { lineupFromLastMatch, officialLineup, type SheetSide } from "@/src/lib/lineup/match-sheet";
+import { lineupFromLastMatch, officialLineup } from "@/src/lib/lineup/match-sheet";
 import type { MatchLineups, ProbableLineup } from "@/src/lib/types/lineup";
 
 /** Dernier match terminé d'une équipe avant l'affiche, dans la compétition qui sert de référence. */

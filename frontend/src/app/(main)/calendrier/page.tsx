@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CalendarSubscription } from "@/src/components/calendrier/CalendarSubscription";
 import {
   CalendarView,
   type CalendarTabId,
@@ -76,6 +77,7 @@ export default async function CalendrierPage() {
       />
 
       <NextMatchHighlight />
+      <CalendarSubscription />
       <CalendarView tabs={tabs} panels={panels} />
     </div>
   );

@@ -1,75 +1,10 @@
 /**
- * Feuille de match d'ESPN : lecture, placement sur le terrain, conversion en composition.
- * Fonctions pures : la lecture réseau est dans `lib/data/match-sheets.ts`.
+ * Feuille de match d'ESPN : placement sur le terrain, conversion en composition.
+ * Fonctions pures : la feuille est lue par `@om/db/match-sheet`, le réseau est dans `lib/data/match-sheets.ts`.
  */
-import type { Side } from "@/src/lib/preview/season-stats";
+import type { SheetPlayer, SheetSide } from "@om/db/match-sheet";
+import { injuredIn } from "@/src/lib/lineup/origin";
 import type { LineupOrigin, LineupSlot, PlayerPosition, ProbableLineup, RosterPlayer } from "@/src/lib/types/lineup";
-
-interface EspnSheetEntry {
-  starter?: boolean;
-  subbedIn?: boolean;
-  jersey?: string;
-  athlete?: { id?: string; displayName?: string; shortName?: string };
-  position?: { abbreviation?: string };
-}
-
-export interface EspnSheetSide {
-  homeAway: Side;
-  formation?: string;
-  roster?: EspnSheetEntry[];
-}
-
-export interface SheetPlayer {
-  id: string;
-  name: string;
-  shortName: string;
-  jersey: number | null;
-  /** Poste ESPN : « CD-L », « AM », « F »… « SUB » sur le banc. */
-  place: string;
-}
-
-export interface SheetSide {
-  /** Schéma annoncé par la source, ex. « 3-4-2-1 ». */
-  formation: string;
-  starters: SheetPlayer[];
-  bench: SheetPlayer[];
-  /** Remplaçants entrés en jeu, à l'instant de la lecture. */
-  enteredIds: string[];
-}
-
-export type MatchSheet = Record<Side, SheetSide>;
-
-function readSide(side: EspnSheetSide | undefined): SheetSide | null {
-  const entries = (side?.roster ?? []).flatMap((entry) => {
-    const { id, displayName, shortName } = entry.athlete ?? {};
-    if (!id || !displayName) return [];
-    const jersey = Number(entry.jersey);
-    const player: SheetPlayer = {
-      id,
-      name: displayName,
-      shortName: shortName ?? displayName,
-      jersey: entry.jersey && Number.isFinite(jersey) ? jersey : null,
-      place: entry.position?.abbreviation ?? "",
-    };
-    return [{ player, starter: entry.starter === true, entered: entry.subbedIn === true }];
-  });
-  const starters = entries.filter((e) => e.starter).map((e) => e.player);
-  const bench = entries.filter((e) => !e.starter);
-  if (!side?.formation || starters.length !== 11) return null;
-  return {
-    formation: side.formation,
-    starters,
-    bench: bench.map((e) => e.player),
-    enteredIds: bench.filter((e) => e.entered).map((e) => e.player.id),
-  };
-}
-
-/** Feuille complète (deux onze et deux schémas), ou null tant qu'elle n'est pas publiée. */
-export function parseMatchSheet(rosters: readonly EspnSheetSide[] | undefined): MatchSheet | null {
-  const home = readSide(rosters?.find((r) => r.homeAway === "home"));
-  const away = readSide(rosters?.find((r) => r.homeAway === "away"));
-  return home && away ? { home, away } : null;
-}
 
 // ---------------------------------------------------------------------------
 // Placement sur le terrain
@@ -223,6 +158,6 @@ export function lineupFromLastMatch(side: SheetSide, squad: readonly RosterPlaye
     ...lineup,
     starters,
     substitutes: lineup.substitutes.filter((p) => available.has(p.id) && !starting.has(p.id)),
-    unavailable: squad.filter((p) => p.isInjured).map((player) => ({ player, reason: "injured" as const })),
+    unavailable: injuredIn(squad),
   };
 }

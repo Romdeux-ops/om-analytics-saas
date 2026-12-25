@@ -33,7 +33,7 @@ que le match n'a pas commencé, puis n'y touche plus. Un match reporté est suiv
 
 Contrôle sans toucher à une vraie base : `bun run matches:check-coaches`. Droits de l'API sur toutes les
 tables : `bun run db:check-access`. Une nouvelle table n'est ouverte à personne : sa migration doit accorder elle-même la
-lecture, et le contrôle doit déclarer les écritures.
+lecture, et le contrôle doit déclarer cette lecture et les écritures.
 
 ## La course à l'Europe
 
@@ -48,6 +48,41 @@ dernière valeur à la dernière publiée lors d'une journée antérieure. Une v
   avertissement et le site masque le bloc.
 
 Contrôle sans toucher à une vraie base : `bun run season:check-projection`.
+
+## Les feuilles de match et les absents
+
+Un workflow séparé (`archive-match-sheets.yml`) archive dans `match_sheets` les feuilles des matchs de Ligue 1 terminés
+depuis 24 h, sur les dix derniers jours : titulaires, banc, minutes et buts de chacun. S'il échoue, la synchro football
+n'est pas touchée. Le modèle ne lit pas cette table.
+
+**Il ne se lance qu'à la main**, tant que les conditions d'ESPN (plus bas) ne sont pas tranchées. Sans archive, le bloc
+« Absents de la feuille » reste masqué.
+
+- Une feuille archivée n'est ni relue ni réécrite. Si elle se contredit (un changement sans minute, par exemple), elle est
+  refusée et signalée.
+- La part de minutes et de buts absente n'est pas stockée : elle se calcule depuis les feuilles **précédentes** de
+  l'équipe, donc sans rien savoir du match lui-même. S'il en manque une seule, il n'y a pas de part, et le site masque le
+  bloc « Absents de la feuille ».
+- Un absent de la feuille n'est ni « blessé » ni « suspendu » : il peut aussi avoir quitté le club ou ne pas avoir été
+  retenu. Seuls une déclaration de la rédaction ou l'effectif d'ESPN donnent un motif, toujours avec la source et la date.
+- Minutes comptées sur 90, sans le temps additionnel. Un joueur entré après la 90e compte une minute.
+- La table n'est pas lisible par l'API publique.
+
+| Commande | Effet |
+| :--- | :--- |
+| `bun run sheets:archive` | Archive les dix derniers jours. |
+| `bun run sheets:archive --season` | Archive toute la saison en cours : une requête à ESPN par match manquant. |
+| `bun run sheets:report` | Lecture seule : couverture et parts absentes de l'OM. |
+| `bun run sheets:check` | Contrôle sans toucher à une vraie base. |
+
+### Ce que l'on sait d'ESPN (sondages du 25/12/2026)
+
+- Un match sondé dans chacune de ces saisons a sa feuille complète, avec les entrants : 2012-2013, 2016-2017, 2018-2019,
+  puis toutes de 2020-2021 à 2025-2026. Les autres matchs de ces saisons n'ont pas été vérifiés.
+- L'interface utilisée n'est pas documentée et n'offre aucune garantie.
+- Les [conditions de Disney](https://disneytermsofuse.com/english/), qui couvrent ESPN (version américaine, mise à jour le
+  24/05/2024), réservent l'usage à un cadre personnel et non commercial, et interdisent l'extraction automatisée et la
+  constitution d'une base de données. La version applicable en France reste à vérifier. L'archivage est directement concerné.
 
 ## Déclenchement
 

@@ -41,11 +41,12 @@ jobs:
             (cd "packages/$pkg" && bunx tsc --noEmit -p .)
           done
 
-      - name: Contrôles — synchro, entraîneurs, droits, pronos, journal prospectif, fin de saison, effectif, audit des données
+      - name: Contrôles — synchro, entraîneurs, droits, pronos, journal prospectif, fin de saison, effectif, feuilles de match, audit des données
         run: |
           bun run matches:check-sync
           bun run matches:check-coaches
           bun run db:check-access
+          bun run sheets:check
           bun run standings:check-zones
           bun run data:check-audit
           bun run predictions:check-scoring
@@ -54,7 +55,7 @@ jobs:
           bun run season:check-projection
           (cd packages/football-sync && bun scripts/check-squad-stats.ts)
 
-      - name: Contrôles — fraîcheur, avant-match, compositions, duel, page de match et course à l'Europe
+      - name: Contrôles — fraîcheur, avant-match, compositions, duel, page de match, course à l'Europe et calendrier
         working-directory: frontend
         run: |
           bun run scripts/check-freshness.ts
@@ -63,6 +64,7 @@ jobs:
           bun run scripts/check-duel.ts
           bun run scripts/check-match-page.ts
           bun run scripts/check-europe-race.ts
+          bun run scripts/check-calendar.ts
 
       # Compilation seule (serveur et client), sans pré-rendu : les pages lisent la base au pré-rendu,
       # et la CI n'en a pas. Sans cache .next, /effectif échouait faute de DATABASE_URL.

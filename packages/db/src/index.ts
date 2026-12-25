@@ -53,6 +53,7 @@ export {
   pruneStalePressArticles,
   type NewsItemRecord,
 } from "./queries/news";
+export { archiveSheets, getMatchSheets, type MatchSheetEntry, type MatchSheetRow } from "./queries/match-sheets";
 export { scoreMatchPredictions } from "./queries/predictions";
 export {
   PREDICTION_POINTS,

@@ -3,7 +3,8 @@
  * Usage : `bun run db:check-access`. Toutes les migrations sont rejouées sur une base embarquée (PGlite), avec les
  * droits que Supabase accorde d'office aux nouvelles tables.
  *
- * Une nouvelle table doit activer RLS et n'être ouverte qu'en lecture, ou déclarer ses écritures dans `WRITES`.
+ * Une nouvelle table doit activer RLS et rester fermée, ou déclarer sa lecture dans `PUBLIC_READ` et ses écritures dans
+ * `WRITES`.
  */
 import { getSimulationParams, upsertMatchCustomization, upsertSimulationParams } from "@om/db";
 import { createSupabaseTestDb, readMigrations } from "@om/db/testing";
@@ -29,6 +30,11 @@ const WRITES: Record<string, string[]> = {
   player_ratings: ["DELETE", "INSERT", "UPDATE"],
   motm_votes: ["DELETE", "INSERT", "UPDATE"],
 };
+/** Tables lisibles par l'API. Les autres sont fermées : le site les lit avec le rôle propriétaire (`match_sheets`). */
+const PUBLIC_READ = [
+  "clubs", "players", "matches", "football_snapshots", "news_items", "simulation_params", "prediction_log",
+  "season_projections", "match_customizations", "profiles", ...Object.keys(WRITES),
+];
 const PUBLIC_ROLES = ["anon", "authenticated"] as const;
 type Role = (typeof PUBLIC_ROLES)[number];
 
@@ -96,35 +102,31 @@ for (const sql of readMigrations({ from: MIGRATION })) await pg.exec(sql);
 const tables = await pg.query<{ name: string; rls: boolean }>(
   "SELECT relname AS name, relrowsecurity AS rls FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') ORDER BY 1",
 );
-check("toutes les tables déclarées existent", Object.keys(WRITES).every((name) => tables.some((t) => t.name === name)));
+check("toutes les tables déclarées existent", PUBLIC_READ.every((name) => tables.some((t) => t.name === name)));
 for (const { name, rls } of tables) {
   check(`${name} : RLS activé`, rls);
   for (const role of PUBLIC_ROLES) {
     const granted = await privileges(name, role);
-    const writes = granted.filter((privilege) => privilege !== "SELECT");
-    const expected = role === "authenticated" ? (WRITES[name] ?? []) : [];
-    check(`${name} : droits de ${role}`, writes.join() === expected.join(), granted.join(", ") || "aucun");
+    const expected = [
+      ...(PUBLIC_READ.includes(name) ? ["SELECT"] : []),
+      ...(role === "authenticated" ? (WRITES[name] ?? []) : []),
+    ].sort();
+    check(`${name} : droits de ${role}`, granted.join() === expected.join(), granted.join(", ") || "aucun");
+    const reading = await call(role, `SELECT * FROM ${name}`, FAN);
+    check(`${name} : ${PUBLIC_READ.includes(name) ? "lisible" : "illisible"} par ${role}`, (reading.error === null) === PUBLIC_READ.includes(name), reading.error ?? "");
     const { error } = await call(role, `TRUNCATE ${name} CASCADE`, FAN);
     check(`${name} : TRUNCATE refusé à ${role}`, error?.includes("permission denied") === true, error ?? "accepté");
   }
 }
 
-// --- Lecture ---------------------------------------------------------------------------------------------
-const PUBLIC_READ = [
-  "clubs", "players", "matches", "football_snapshots", "news_items", "simulation_params", "prediction_log",
-  "season_projections", "match_customizations", "profiles", ...Object.keys(WRITES),
-];
+// --- Classements et moyennes ---------------------------------------------------------------------------
 for (const role of PUBLIC_ROLES) {
   const errors: string[] = [];
-  for (const table of PUBLIC_READ) {
-    const { error } = await call(role, `SELECT * FROM ${table}`);
-    if (error) errors.push(error);
-  }
   for (const fn of ["prediction_distribution(2)", "prediction_leaderboard('2026-07-01')", "player_rating_summary(2)", "motm_summary(2)", "player_season_ratings('2026-07-01')"]) {
     const { error } = await call(role, `SELECT * FROM ${fn}`);
     if (error) errors.push(error);
   }
-  check(`${role} lit toutes les tables et les classements`, errors.length === 0, errors.join(" ; "));
+  check(`${role} lit les classements et les moyennes`, errors.length === 0, errors.join(" ; "));
 }
 
 // --- Supporter connecté : mêmes écritures que le site --------------------------------------------------
