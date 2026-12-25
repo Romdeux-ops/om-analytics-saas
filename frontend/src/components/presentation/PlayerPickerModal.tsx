@@ -144,10 +144,6 @@ export function PlayerPickerModal({
                       </p>
                       <p className={`text-[11px] ${isCurrent ? "opacity-80" : "text-ink/50 group-hover:text-paper/60"}`}>
                         {player.positionLabel || player.position}
-                        {player.nationality ? ` · ${player.nationality}` : ""}
-                        {player.appearances > 0 && ` · ${player.starts} titularisations`}
-                        {(player.goals > 0 || player.assists > 0) &&
-                          ` · ${player.goals} B / ${player.assists} PD`}
                       </p>
                     </div>
                   </div>

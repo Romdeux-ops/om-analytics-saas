@@ -1,17 +1,15 @@
 import type { MatchCustomizationData, MatchView } from "@om/db";
 import { resolveTeamName } from "@/src/lib/data/lineup";
 import { getOmSquadPageData } from "@/src/lib/data/squad";
-import { isOfficial } from "@/src/lib/lineup/origin";
-import { emptyLineup, hasStarters, rosterFromSquad } from "@/src/lib/lineup/typed";
+import { hasContent } from "@/src/lib/lineup/edit";
+import { emptyLineup, rosterFromSquad } from "@/src/lib/lineup/typed";
 import type { MatchLineups, ProbableLineup } from "@/src/lib/types/lineup";
 import { isOmTeam } from "@/src/lib/ui/teams";
 
-/** Compositions saisies par le staff. Une feuille officielle l'emporterait : seuls resteraient les absents déclarés. */
+/** Remplace les onze vides par ceux que le staff a saisis. */
 export function applyCustomLineup(lineups: MatchLineups, custom: Partial<MatchLineups> | null): MatchLineups {
   const pick = (current: ProbableLineup, edited: ProbableLineup | undefined): ProbableLineup => {
-    // L'autre équipe est enregistrée en même temps, même restée vide.
-    if (!edited || (!hasStarters(edited) && !edited.unavailable?.length)) return current;
-    if (isOfficial(current.origin)) return { ...current, unavailable: edited.unavailable };
+    if (!edited || !hasContent(edited)) return current;
     const squad = edited.allSquadPlayers?.length ? edited.allSquadPlayers : current.allSquadPlayers;
     return { ...edited, allSquadPlayers: squad, origin: "staff" };
   };
@@ -23,7 +21,7 @@ const readCustomLineup = (customization: MatchCustomizationData | null): Partial
 
 /**
  * Compositions d'un match : celles saisies par le staff, sinon des onze vides. Aucune source autorisée ne publie
- * les feuilles de match ; un fournisseur se brancherait ici (`officialLineup`, `lineupFromLastMatch`).
+ * les feuilles de match ; un fournisseur se brancherait ici.
  */
 export async function getMatchLineups(match: MatchView, customization: MatchCustomizationData | null): Promise<MatchLineups> {
   const homeTeam = resolveTeamName(match.home_team_name);

@@ -8,7 +8,7 @@ import type { SeasonMatch } from "@/src/lib/preview/season-stats";
 
 const DAY_MS = 86_400_000;
 
-/** Match terminé de football-data.org : le score seul, sans buteurs ni statistiques. Null s'il reste à jouer. */
+/** Match terminé de football-data.org : le score seul. Null s'il reste à jouer. */
 export function toSeasonMatch(match: Ligue1SeasonMatch): SeasonMatch | null {
   if (!match.played || match.homeScore == null || match.awayScore == null) return null;
   return {
@@ -18,10 +18,6 @@ export function toSeasonMatch(match: Ligue1SeasonMatch): SeasonMatch | null {
     away: resolveTeamName(match.away),
     homeGoals: match.homeScore,
     awayGoals: match.awayScore,
-    goals: [],
-    shootout: null,
-    extraTime: false,
-    stats: null,
   };
 }
 

@@ -71,14 +71,12 @@ Contrôle sans toucher à une vraie base : `bun run season:check-projection`.
 
 ## Les feuilles de match et les absents
 
-**Aucune source n'est branchée.** La table `match_sheets` et ses calculs restent prêts pour un futur fournisseur
-(`packages/football-sync/src/match-sheets.ts`), mais plus rien ne les alimente et le site ne les lit pas.
+**Aucune source n'est branchée.** La table `match_sheets` existe toujours, fermée à l'API publique, mais plus rien ne
+l'écrit ni ne la lit. Le code d'archivage, écrit pour le format d'ESPN, est dans l'historique Git (PR 45).
 
-- Une feuille archivée n'est ni relue ni réécrite. Si elle se contredit, elle est refusée et signalée.
-- Minutes comptées sur 90, sans le temps additionnel. Un joueur entré après la 90e compte une minute.
-- La table n'est pas lisible par l'API publique.
-
-Contrôle sans toucher à une vraie base : `bun run sheets:check`.
+Le staff saisit les compositions sur la page du match : un nom par ligne ou séparés par des virgules, les onze titulaires
+puis le banc. Pour l'OM, le nom de famille suffit. Le simulateur nomme les joueurs quand les deux onze sont saisis ;
+sinon, les actions sont attribuées aux clubs. Les joueurs de l'OM se notent dès que son onze est saisi.
 
 ## Déclenchement
 

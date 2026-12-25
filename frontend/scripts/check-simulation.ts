@@ -31,8 +31,6 @@ const squad = (prefix: string): SimPlayer[] =>
       shortName: `${prefix}${i}`,
       jersey: i + 1,
       position,
-      seasonGoals: position === "FWD" ? 3 : 0,
-      seasonAssists: 1,
     }),
   );
 
@@ -399,6 +397,24 @@ check("un match simulé en moins de 20 ms (navigateur : 1 + 8 matchs)", msPerMat
   const leading = shifts(SCORE_MATTERS_FROM, 1);
   check("remplacements : menée en fin de match, l'équipe n'avance que vers l'avant", trailing.forward > 400 && trailing.back === 0, JSON.stringify(trailing));
   check("remplacements : devant en fin de match, elle ne recule que vers l'arrière", leading.back > 400 && leading.forward === 0, JSON.stringify(leading));
+
+  // Version gratuite : sans composition saisie, les actions vont aux clubs, sans joueur inventé ni changement.
+  const anonymous = { ...calibratedInput, home: buildSimTeam(omFixture.home), away: buildSimTeam(omFixture.away) };
+  const clubs = [omFixture.home, omFixture.away];
+  let named = 0;
+  let gridGap = 0;
+  let unsigned = 0;
+  let goalsSeen = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const m = runSimulation(anonymous, seed);
+    const end = stateAt(m, m.duration);
+    named += m.events.filter((e) => e.playerId || e.secondaryPlayerId || e.type === "substitution").length + end.players.length;
+    unsigned += end.goals.filter((g) => !clubs.includes(g.playerName)).length + m.events.filter((e) => /undefined|\{/.test(e.text)).length;
+    goalsSeen += end.goals.length;
+    gridGap = Math.max(gridGap, Math.abs(m.frames[0].winProbability.home - predicted.home));
+  }
+  check(`sans composition : aucun joueur nommé, les buts signés du club (${goalsSeen} buts)`, named === 0 && unsigned === 0 && goalsSeen > 0);
+  check("sans composition : même probabilité d'avant-match", gridGap < 1e-9);
 
   // Cas limites : ligne au minimum, banc sans joueur de champ, plus aucun titulaire à sortir.
   const threeBack = team.slice(0, 11).filter((p) => p.id !== "OM1");

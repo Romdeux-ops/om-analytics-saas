@@ -7,15 +7,16 @@ export function normalizePlayerName(name: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
+    .replace(/ø/g, "o")
+    .replace(/[-'’]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-/** Joueurs notables : les titulaires, puis les remplaçants entrés en jeu quand on les connaît. */
+/** Joueurs notables : les titulaires, puis tout le banc, car aucune source ne dit qui est entré. */
 export function rateablePlayersOf(lineup: ProbableLineup | null): RateablePlayer[] {
   if (!lineup) return [];
 
-  const entered = lineup.enteredIds && new Set(lineup.enteredIds);
   const seen = new Set<string>();
   const players: RateablePlayer[] = [];
 
@@ -34,7 +35,7 @@ export function rateablePlayersOf(lineup: ProbableLineup | null): RateablePlayer
   }
 
   for (const player of lineup.substitutes) {
-    if (!player.id || seen.has(player.id) || (entered && !entered.has(player.id))) continue;
+    if (!player.id || seen.has(player.id)) continue;
     seen.add(player.id);
     players.push({
       key: player.id,

@@ -4,7 +4,7 @@
  * meilleures sur des thèmes différents : deux affiches n'ont donc les mêmes clés que si
  * leurs chiffres racontent la même chose.
  */
-import { capitalize, clubForms, decimal, joinList, longDate, withDe, ordinal, plural } from "./names";
+import { capitalize, clubForms, decimal, longDate, withDe, ordinal, plural } from "./names";
 import { rankOn, streak, type MetricRank, type TeamProfile } from "./season-stats";
 
 export interface MatchKey {
@@ -27,17 +27,8 @@ export interface HeadToHeadMatch {
   awayGoals: number;
 }
 
-export interface AbsentPlayer {
-  name: string;
-  reason: "injured" | "suspended";
-  starts: number;
-}
-
 export interface TeamContext {
   profile: TeamProfile;
-  absents: AbsentPlayer[];
-  /** Dernier match toutes compétitions suivies, s'il a eu lieu 4 jours avant ou moins. */
-  shortRest: { days: number; competition: string; opponent: string } | null;
 }
 
 export interface MatchContext {
@@ -53,11 +44,6 @@ export interface MatchContext {
 
 const MIN_MATCHES = 4;
 const OM = "Marseille";
-/**
- * Une clé qui ne parle que de l'OM reviendrait à chaque journée : elle ne passe
- * que si rien de plus propre à l'affiche ne ressort.
- */
-const soloWeight = (team: string) => (team === OM ? 0.6 : 1);
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
 /** « 2e total de Ligue 1 », « meilleur total de Ligue 1 », « dernier total… » */
@@ -73,83 +59,6 @@ type Rule = (ctx: MatchContext) => (ScoredKey | null)[];
 const bothWays =
   (rule: (attack: TeamContext, defence: TeamContext, ctx: MatchContext) => ScoredKey | null): Rule =>
   (ctx) => [rule(ctx.home, ctx.away, ctx), rule(ctx.away, ctx.home, ctx)];
-
-/** Force de l'un contre faiblesse de l'autre ; null si l'un des deux n'a rien de marquant. */
-function mismatch(attack: MetricRank | null, weakness: MetricRank | null): number | null {
-  if (!attack || !weakness || attack.edge < 0.2 || weakness.edge > -0.05) return null;
-  return clamp((attack.edge - weakness.edge) / 2);
-}
-
-const lateGoals = bothWays(({ profile: a }, { profile: d }, { league, competitionLabel }) => {
-  const score = mismatch(rankOn(league, a.team, (p) => p.lateFor), rankOn(league, d.team, (p) => p.lateAgainst, "low"));
-  const rank = rankOn(league, a.team, (p) => p.lateFor);
-  if (score === null || !rank || a.lateFor < 3 || d.lateAgainst < 2) return null;
-  const A = clubForms(a.team);
-  const D = clubForms(d.team);
-  return {
-    theme: "fin-de-match",
-    favors: a.team,
-    score,
-    title: "Le dernier quart d'heure",
-    description: `${capitalize(A.name)} a marqué ${a.lateFor} de ses ${a.overall.goalsFor} buts après la 75e minute, ${rankLabel(rank, "total", competitionLabel)}. ${capitalize(D.name)} en a encaissé ${d.lateAgainst} sur la même période.`,
-  };
-});
-
-const earlyGoals = bothWays(({ profile: a }, { profile: d }, { league, competitionLabel }) => {
-  const rank = rankOn(league, a.team, (p) => p.earlyFor);
-  const score = mismatch(rank, rankOn(league, d.team, (p) => p.earlyAgainst, "low"));
-  if (score === null || !rank || a.earlyFor < 3 || d.earlyAgainst < 2) return null;
-  return {
-    theme: "entame",
-    favors: a.team,
-    score: score * 0.95,
-    title: "La première demi-heure",
-    description: `${plural(a.earlyFor, "but")} ${a.earlyFor > 1 ? "inscrits" : "inscrit"} avant la 30e minute pour ${clubForms(a.team).name}, ${rankLabel(rank, "total", competitionLabel)}. ${capitalize(clubForms(d.team).name)} en a concédé ${d.earlyAgainst} dans ce créneau.`,
-  };
-});
-
-const shotVolume = bothWays(({ profile: a }, { profile: d }, { league }) => {
-  const rank = rankOn(league, a.team, (p) => p.averages?.shots);
-  const score = mismatch(rank, rankOn(league, d.team, (p) => p.averages?.shotsAgainst, "low"));
-  if (score === null || !a.averages || !d.averages) return null;
-  return {
-    theme: "tirs",
-    favors: a.team,
-    score: score * 0.85,
-    title: `Contenir les tirs ${clubForms(a.team).de}`,
-    description: `${capitalize(clubForms(a.team).name)} frappe ${decimal(a.averages.shots)} fois par match (${ordinal(rank!.rank)} sur ${rank!.size}). ${capitalize(clubForms(d.team).name)} concède ${decimal(d.averages.shotsAgainst)} tirs en moyenne.`,
-  };
-});
-
-const corners = bothWays(({ profile: a }, { profile: d }, { league }) => {
-  const rank = rankOn(league, a.team, (p) => p.averages?.corners);
-  const score = mismatch(rank, rankOn(league, d.team, (p) => p.averages?.cornersAgainst, "low"));
-  if (score === null || !a.averages || !d.averages) return null;
-  return {
-    theme: "corners",
-    favors: a.team,
-    score: score * 0.75,
-    title: "Le nombre de corners",
-    description: `${decimal(a.averages.corners)} corners obtenus par match pour ${clubForms(a.team).name} (${ordinal(rank!.rank)} sur ${rank!.size}), face à une équipe ${clubForms(d.team).de} qui en concède ${decimal(d.averages.cornersAgainst)}.`,
-  };
-});
-
-const finishing = bothWays(({ profile: a }, { profile: d }, { league }) => {
-  if (!a.averages || a.overall.goalsFor < 5) return null;
-  const rank = rankOn(league, a.team, (p) => p.averages?.conversion);
-  if (!rank || Math.abs(rank.edge) < 0.6) return null;
-  const A = clubForms(a.team);
-  const good = rank.edge > 0;
-  return {
-    theme: "finition",
-    favors: good ? a.team : d.team,
-    score: clamp(Math.abs(rank.edge)) * 0.75 * soloWeight(a.team),
-    title: good ? `Le réalisme ${A.de}` : `La finition ${A.de}`,
-    description: good
-      ? `${capitalize(A.name)} convertit ${decimal(a.averages.conversion, 0)} % de ses tirs cadrés (${ordinal(rank.rank)} sur ${rank.size}). Peu de tirs peuvent suffire.`
-      : `${capitalize(A.name)} ne convertit que ${decimal(a.averages.conversion, 0)} % de ses tirs cadrés (${ordinal(rank.rank)} sur ${rank.size}), malgré ${decimal(a.averages.shots)} tirs par match.`,
-  };
-});
 
 const venue: Rule = ({ home: { profile: h }, away: { profile: a }, league, competitionLabel }) => {
   const perMatch = (r: { played: number; points: number }) => (r.played >= 2 ? r.points / r.played : null);
@@ -176,72 +85,6 @@ const venue: Rule = ({ home: { profile: h }, away: { profile: a }, league, compe
     },
   ];
 };
-
-const possession: Rule = ({ home: { profile: h }, away: { profile: a }, league }) => {
-  const hr = rankOn(league, h.team, (p) => p.averages?.possession);
-  const ar = rankOn(league, a.team, (p) => p.averages?.possession);
-  if (!hr || !ar) return [null];
-  const numbers = `${decimal(hr.value, 0)} % de possession en moyenne pour ${clubForms(h.team).name} (${ordinal(hr.rank, true)} équipe sur ${hr.size}), ${decimal(ar.value, 0)} % pour ${clubForms(a.team).name} (${ordinal(ar.rank, true)}).`;
-  if (hr.edge > 0.5 && ar.edge > 0.5) {
-    return [
-      {
-        theme: "possession",
-        favors: null,
-        score: clamp((hr.edge + ar.edge) / 2) * 0.85,
-        title: "Deux équipes qui veulent le ballon",
-        description: `${numbers} L'une des deux devra s'en passer.`,
-      },
-    ];
-  }
-  const diff = Math.abs(hr.value - ar.value);
-  if (diff < 6) return [null];
-  const [more, less] = hr.value > ar.value ? [h, a] : [a, h];
-  return [
-    {
-      theme: "possession",
-      favors: null,
-      score: clamp(diff / 18) * 0.85,
-      title: "Le ballon contre les espaces",
-      description: `${numbers} ${capitalize(clubForms(more.team).name)} devrait faire le jeu, ${clubForms(less.team).name} attendre ses moments.`,
-    },
-  ];
-};
-
-const firstGoal: Rule = ({ home, away }) =>
-  [home, away].map(({ profile: p }): ScoredKey | null => {
-    if (p.openedScoring < 4 || p.concededFirst < 3) return null;
-    const winRate = p.openedScoringWins / p.openedScoring;
-    const pointsBehind = p.concededFirstPoints / p.concededFirst;
-    const name = clubForms(p.team).name;
-    if (winRate >= 0.75 && pointsBehind <= 1) {
-      return {
-        theme: "premier-but",
-        favors: null,
-        score: clamp(winRate - pointsBehind / 3) * 0.9 * soloWeight(p.team),
-        title: "Ouvrir le score",
-        description: `Quand ${name} marque en premier, le bilan est de ${plural(p.openedScoringWins, "victoire")} en ${p.openedScoring} matchs. Mené, ${name} n'a pris que ${plural(p.concededFirstPoints, "point")} en ${p.concededFirst} matchs.`,
-      };
-    }
-    if (pointsBehind >= 1.3) {
-      return {
-        theme: "premier-but",
-        favors: p.team,
-        score: clamp(pointsBehind / 2.2) * 0.9 * soloWeight(p.team),
-        title: `La capacité de réaction ${clubForms(p.team).de}`,
-        description: `${capitalize(name)} a encaissé le premier but ${p.concededFirst} fois et en a tiré ${plural(p.concededFirstPoints, "point")}. Mener ne suffira pas.`,
-      };
-    }
-    if (winRate <= 0.5) {
-      return {
-        theme: "premier-but",
-        favors: null,
-        score: clamp(1 - winRate) * 0.8 * soloWeight(p.team),
-        title: `Tenir un avantage, le souci ${clubForms(p.team).de}`,
-        description: `${capitalize(name)} a ouvert le score ${p.openedScoring} fois cette saison, pour ${plural(p.openedScoringWins, "victoire")} seulement.`,
-      };
-    }
-    return null;
-  });
 
 const attackVsDefence = bothWays(({ profile: a }, { profile: d }, { league, competitionLabel }) => {
   const att = rankOn(league, a.team, (p) => p.overall.goalsFor / p.overall.played);
@@ -358,59 +201,12 @@ const headToHead: Rule = ({ home: { profile: h }, headToHead: meetings, away: { 
   return out;
 };
 
-const topScorer = bothWays(({ profile: p, absents }, _defence, { competitionLabel }) => {
-  const [best, second] = p.scorers;
-  if (!best || p.overall.goalsFor < 6) return null;
-  const club = clubForms(p.team);
-  const share = best.goals / p.overall.goalsFor;
-  const isAbsent = absents.some((a) => samePlayer(a.name, best.name));
-  if (isAbsent && best.goals >= 3) {
-    return { theme: `buteur-${p.team}`, favors: null, score: clamp(0.8 + share * 0.5), title: `Remplacer ${best.name}`, description: `Meilleur buteur ${club.de} avec ${best.goals} buts sur ${p.overall.goalsFor} en ${competitionLabel}, ${best.name} est absent.${second ? ` Derrière, ${second.name} en compte ${second.goals}.` : ""}` };
-  }
-  if (isAbsent || best.goals < 5 || share < 0.3) return null;
-  return { theme: `buteur-${p.team}`, favors: p.team, score: clamp(0.3 + share * 1.1) * soloWeight(p.team), title: `Le poids ${withDe(best.name)}`, description: `${best.goals} des ${p.overall.goalsFor} buts ${club.de} en ${competitionLabel}, soit ${decimal(share * 100, 0)} %.${second ? ` Le deuxième buteur, ${second.name}, en est à ${second.goals}.` : ""}` };
-});
-
-const absences = bothWays(({ profile: p, absents }) => {
-  const best = p.scorers[0];
-  const key = absents.filter((a) => a.starts >= Math.max(4, p.overall.played * 0.5) && !(best && samePlayer(a.name, best.name)));
-  if (key.length === 0) return null;
-  const club = clubForms(p.team);
-  const list = key.slice(0, 3).map((a) => `${a.name} (${plural(a.starts, "titularisation")}, ${a.reason === "suspended" ? "suspendu" : "blessé"})`);
-  return { theme: `absents-${p.team}`, favors: null, score: clamp(0.5 + key.length * 0.13), title: `Les absences ${club.de}`, description: `${capitalize(club.name)} devra composer sans ${joinList(list)}.` };
-});
-
-/** « L'OM a joué il y a 3 jours en Europa League contre le Celta. » */
-export function restSentence(t: TeamContext): string | null {
-  const r = t.shortRest;
-  if (!r) return null;
-  return `${capitalize(clubForms(t.profile.team).name)} a joué il y a ${plural(r.days, "jour")} en ${r.competition} contre ${clubForms(r.opponent).name}.`;
-}
-
-const fatigue: Rule = ({ home, away }) => {
-  if (!home.shortRest && !away.shortRest) return [null];
-  const tell = restSentence;
-  if (home.shortRest && away.shortRest) {
-    return [{ theme: "repos", favors: null, score: 0.5, title: "Deux équipes sur la récupération", description: `${tell(home)} ${tell(away)}` }];
-  }
-  const tired = home.shortRest ? home : away;
-  return [{ theme: "repos", favors: null, score: 0.4 + (4 - tired.shortRest!.days) * 0.12, title: `La fraîcheur ${clubForms(tired.profile.team).de}`, description: `${tell(tired)} La gestion des remplacements comptera.` }];
-};
-
-const RULES: Rule[] = [
-  lateGoals, earlyGoals, shotVolume, corners, finishing, venue, possession, firstGoal,
-  attackVsDefence, form, headToHead, topScorer, absences, fatigue,
-];
-
-export function samePlayer(a: string, b: string): boolean {
-  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[øØ]/g, "o").toLowerCase().trim();
-  return norm(a) === norm(b);
-}
+const RULES: Rule[] = [venue, attackVsDefence, form, headToHead];
 
 /** Toutes les clés que les données justifient, de la plus marquante à la moins marquante. */
 export function scoreKeys(ctx: MatchContext): ScoredKey[] {
   const enough = ctx.home.profile.overall.played >= MIN_MATCHES && ctx.away.profile.overall.played >= MIN_MATCHES;
-  const rules = enough ? RULES : [headToHead, absences, fatigue];
+  const rules = enough ? RULES : [headToHead];
   return rules
     .flatMap((rule) => rule(ctx))
     .filter((k): k is ScoredKey => k !== null)

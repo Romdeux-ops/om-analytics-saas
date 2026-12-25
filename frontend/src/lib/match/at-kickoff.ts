@@ -2,28 +2,12 @@
  * Classement et forme tels qu'ils étaient au coup d'envoi, recalculés sur les matchs déjà joués.
  * Fonctions pures : les profils viennent de `season-stats.ts`, arrêtés à la date du match.
  */
-import type { CompetitionId } from "@/src/lib/types/competition";
 import type { StandingRow } from "@/src/lib/types/standing";
-import { tableOf, type SeasonMatch, type TeamProfile } from "@/src/lib/preview/season-stats";
+import { tableOf, type TeamProfile } from "@/src/lib/preview/season-stats";
 import { summarizeForm, type TeamFormData } from "@/src/lib/match/form";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 
-/** Phase de ligue de l'Europa League : huit matchs par club, puis les tours à élimination directe. */
-const LEAGUE_PHASE_MATCHES = 8;
 const FORM_MATCHES = 5;
-
-/** Matchs qui comptent au classement : les tours à élimination directe n'y rapportent pas de points. */
-export function leaguePhaseOf(matches: readonly SeasonMatch[]): SeasonMatch[] {
-  const played = new Map<string, number>();
-  return [...matches]
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .filter(({ home, away }) => {
-      const counts = [home, away].map((team) => (played.get(team) ?? 0) + 1);
-      if (Math.max(...counts) > LEAGUE_PHASE_MATCHES) return false;
-      played.set(home, counts[0]).set(away, counts[1]);
-      return true;
-    });
-}
 
 /** @param today classement du jour : la zone (Europe, relégation) ne dépend que du rang. */
 export function standingsAtKickoff(league: readonly TeamProfile[], today: readonly StandingRow[]): StandingRow[] {
@@ -38,11 +22,10 @@ export function standingsAtKickoff(league: readonly TeamProfile[], today: readon
   }));
 }
 
-/** Cinq matchs en Ligue 1, tous les matchs en Europa League. */
-export function formAtKickoff({ matches }: TeamProfile, competition: CompetitionId): TeamFormData {
-  const isEuropa = competition === "europa";
+/** Les cinq derniers matchs de Ligue 1. */
+export function formAtKickoff({ matches }: TeamProfile): TeamFormData {
   return summarizeForm(
-    matches.slice(0, isEuropa ? undefined : FORM_MATCHES).map((m) => ({
+    matches.slice(0, FORM_MATCHES).map((m) => ({
       id: m.id,
       date: m.date,
       opponent: m.opponent,

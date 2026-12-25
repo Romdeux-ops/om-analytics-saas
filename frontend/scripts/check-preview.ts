@@ -25,12 +25,7 @@ TEAMS.forEach((home, h) =>
     if (h === a) return;
     const homeGoals = (h * 7 + a * 3) % 4;
     const awayGoals = (h * 5 + a * 11) % 3;
-    const goals = [
-      ...Array.from({ length: homeGoals }, (_, i) => ({ side: "home" as const, minute: 10 + i * 35, clock: `${10 + i * 35}'`, scorer: `Joueur ${h}${i % 2}`, penalty: false, ownGoal: false })),
-      ...Array.from({ length: awayGoals }, (_, i) => ({ side: "away" as const, minute: 20 + i * 60, clock: `${20 + i * 60}'`, scorer: `Joueur ${a}0`, penalty: false, ownGoal: false })),
-    ].sort((x, y) => x.minute - y.minute);
-    const stats = (n: number) => ({ possession: 40 + n * 2, shots: 8 + n, shotsOnTarget: 3 + (n % 4), corners: 3 + (n % 5) });
-    season.push({ id: `${h}-${a}`, date: new Date(START + season.length * 86_400_000).toISOString(), home, away, homeGoals, awayGoals, goals, shootout: null, extraTime: false, stats: { home: stats(h), away: stats(a) } });
+    season.push({ id: `${h}-${a}`, date: new Date(START + season.length * 86_400_000).toISOString(), home, away, homeGoals, awayGoals });
   }),
 );
 
@@ -45,13 +40,14 @@ check("classement trié par points", tableOf(league).every((r, i, t) => i === 0 
 const cutoff = new Date(season[20].date);
 check("un match joué ne voit pas les matchs suivants", buildLeague(season, cutoff).every((p) => p.matches.every((m) => new Date(m.date) < cutoff)));
 
-const best = rankOn(league, "Auxerre", (p) => p.averages?.possession);
-check("rang : la meilleure possession est 1re", best?.rank === 1 && best.edge === 1);
+const leader = tableOf(league)[0].team;
+const best = rankOn(league, leader, (p) => p.overall.points);
+check("rang : le leader est 1er aux points", best?.rank === 1);
 check("série : s'arrête au premier échec", streak(buildTeamProfile(season, "Lyon", end).matches, () => false) === 0);
 
 const sheet = (team: string, extra: Partial<TeamSheet> = {}): TeamSheet => {
   const row = tableOf(league).find((r) => r.team === team)!;
-  return { profile: buildTeamProfile(season, team, end), absents: [], shortRest: null, coach: `Coach ${team}`, formation: "4-3-3", standing: row, squad: [], ...extra };
+  return { profile: buildTeamProfile(season, team, end), absents: [], coach: `Coach ${team}`, standing: row, ...extra };
 };
 const input = (home: TeamSheet, away: TeamSheet, extra: Partial<ComposeInput> = {}): ComposeInput => ({
   home, away, league, headToHead: [], competitionLabel: "Ligue 1", kickoff: end.toISOString(), occasion: "19e journée de Ligue 1", eventLabel: "Ligue 1", stadium: "Stade", daysAhead: 2, model: null, ...extra,
@@ -59,32 +55,25 @@ const input = (home: TeamSheet, away: TeamSheet, extra: Partial<ComposeInput> = 
 
 const previews = TEAMS.slice(1).map((t) => composePreview(input(sheet(t), sheet("Marseille"))));
 const signature = (p: (typeof previews)[number]) => p.tacticalKeys.map((k) => k.description).join("|");
-check("les clés diffèrent d'un adversaire à l'autre", new Set(previews.map(signature)).size === previews.length);
+// Sans chiffre marquant, une affiche n'a pas de clé : la page masque alors la rubrique.
+const withKeys = previews.filter((p) => p.tacticalKeys.length > 0);
+check("les clés diffèrent d'un adversaire à l'autre", withKeys.length > previews.length / 2 && new Set(withKeys.map(signature)).size === withKeys.length, `${withKeys.length} affiches sur ${previews.length} ont des clés`);
 check("trois clés au plus, sans doublon", previews.every((p) => p.tacticalKeys.length <= 3 && new Set(p.tacticalKeys.map((k) => k.title)).size === p.tacticalKeys.length));
 const everything = previews.map((p) => JSON.stringify(p)).join(" ");
+// football-data.org ne donne que des scores : aucun texte ne doit parler du reste.
+const unsourced = everything.match(/.{0,40}(buteur|penalty|possession|\btirs?\b|corner|cadr|minute|titularis|schéma).{0,40}/i)?.[0];
+check("rien sur ce qu'aucune source ne donne : buteurs, tirs, possession, minute des buts", !unsourced, unsourced);
 check("aucune valeur manquante dans les textes", !/undefined|NaN|\[object|null (but|point|match)/.test(everything));
 check("élisions françaises", !/\bde (Angers|Auxerre|Le Havre|Le PSG|l'OM pour)\b|\bà (le|Le) /.test(everything), everything.match(/\bde (Angers|Auxerre|Le Havre)\b.{0,20}/)?.[0]);
 check("pas de pronostic sans modèle", previews.every((p) => p.tendency === null));
 
-const star = sheet("Marseille").profile.scorers[0].name;
-const without = composePreview(input(sheet("Lyon"), sheet("Marseille", { absents: [{ name: star, reason: "injured", starts: 10 }] })));
-check("un buteur absent n'est plus le joueur à suivre", without.keyPlayer?.name !== star);
-check("un buteur absent devient une clé du match", without.tacticalKeys.some((k) => k.title.includes(star)));
+const without = composePreview(input(sheet("Lyon"), sheet("Marseille", { absents: ["Amine Gouiri"] })));
+check("absents déclarés : nommés dans l'article", without.paragraphs.some((p) => p.includes("Absents côté OM : Amine Gouiri.")), without.paragraphs.at(-1));
 
 const tendency = composePreview(input(sheet("Lyon"), sheet("Marseille"), { model: { home: 0.335, draw: 0.33, away: 0.335, expectedHome: 1.2, expectedAway: 1.2 } })).tendency!;
 check("1 N 2 : somme à 100", tendency.homeWinPct + tendency.drawPct + tendency.awayWinPct === 100);
 
 check("corrections : champs inconnus ignorés", JSON.stringify(readOverrides({ headline: "x", sourceBadge: "y" })) === '{"headline":"x"}');
-
-// Avec football-data.org seul : des scores, ni buteurs ni statistiques. Les textes ne doivent rien affirmer là-dessus.
-const scoresOnly = season.map((m) => ({ ...m, goals: [], stats: null }));
-const bareLeague = buildLeague(scoresOnly, end);
-const bareSheet = (team: string) => sheet(team, { profile: buildTeamProfile(scoresOnly, team, end), formation: null });
-const bare = TEAMS.slice(1).map((t) => composePreview({ ...input(bareSheet(t), bareSheet("Marseille")), league: bareLeague }));
-const bareText = bare.map((p) => JSON.stringify(p)).join(" ");
-check("scores seuls : ni joueur à suivre ni buteur", bare.every((p) => p.keyPlayer === null && p.opponentKeyPlayer === null) && !/buteur|penalty/i.test(bareText), bareText.match(/.{40}buteur.{40}/i)?.[0]);
-check("scores seuls : rien sur la possession, les tirs ou la minute des buts", !/possession|\btirs?\b|corner|cadr|minute|ouvert le score|encaissé en premier|demi-heure/i.test(bareText), bareText.match(/.{40}(possession|\btirs?\b|corner|cadr|minute|demi-heure).{40}/i)?.[0]);
-check("scores seuls : un article complet", bare.every((p) => p.paragraphs.length > 0 && p.headline.length > 0) && !/undefined|NaN|\[object/.test(bareText));
 
 // Revue de presse : entités des flux RSS.
 const decodes = (label: string, raw: string, expected: string) => {

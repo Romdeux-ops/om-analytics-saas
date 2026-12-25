@@ -30,7 +30,6 @@ import { MomentumChart } from "./MomentumChart";
 import { ModelNotes, NoProbabilityNotice } from "./ModelNotes";
 import { Multiplex, MultiplexFeed, type MultiplexCard, type MultiplexFeedEntry } from "./Multiplex";
 import { PlaybackControls } from "./PlaybackControls";
-import { areOfficial } from "@/src/lib/lineup/origin";
 import { SectionTitle, sideTones, teamCode } from "./shared";
 import { WhyProbability } from "./WhyProbability";
 import { WinProbabilityBar } from "./WinProbabilityBar";
@@ -491,7 +490,7 @@ function LiveMatch({
 
       {!started && lineups && (
         <section className="space-y-6">
-          <SectionTitle title="Compositions" aside={`${areOfficial(lineups) ? "officielles" : "probables"}, utilisées par la simulation`} />
+          <SectionTitle title="Compositions" aside="saisies par la rédaction, utilisées par la simulation" />
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-0">
             <div className="lg:border-r lg:border-ink lg:pr-8">
               <LineupPitch lineup={lineups.home} teamName={lineups.homeTeam} />

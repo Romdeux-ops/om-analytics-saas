@@ -135,7 +135,7 @@ export function DeclareAbsenceModal({
                       {player.displayName || player.shortName}
                     </p>
                     <p className="text-[11px] text-ink/50 group-hover:text-paper/60">
-                      {player.positionLabel || player.position} · {player.appearances} apparitions
+                      {player.positionLabel || player.position}
                     </p>
                   </div>
                 </div>

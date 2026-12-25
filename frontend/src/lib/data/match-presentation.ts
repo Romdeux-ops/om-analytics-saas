@@ -4,16 +4,15 @@ import { getOmFixtures } from "@/src/lib/data/calendar";
 import { getCompetition, getLigue1Standings, getEuropaStandings } from "@/src/lib/data/competitions";
 import { getFootballSnapshot } from "@/src/lib/data/football";
 import { getMatchLineups } from "@/src/lib/data/match-lineups";
-import type { CoachProfile } from "@/src/lib/data/coaches";
 import { getMatchPress, readOverrides, readTimeOf, type MatchEditorialPreview } from "@/src/lib/data/match-preview";
 import { findPlayed, getLigue1SeasonMatches } from "@/src/lib/data/season-matches";
 import { getLigue1HeadToHead } from "@/src/lib/data/head-to-head";
-import { composePreview, styleOf, type TeamSheet } from "@/src/lib/preview/compose";
+import { composePreview, type TeamSheet } from "@/src/lib/preview/compose";
 import { buildLeague, buildTeamProfile } from "@/src/lib/preview/season-stats";
 import { formAtKickoff, standingsAtKickoff } from "@/src/lib/match/at-kickoff";
 import type { TeamFormData } from "@/src/lib/match/form";
 import { matchMoment, type MatchMoment } from "@/src/lib/match/phase";
-import { buildMatchReport, type MatchReport } from "@/src/lib/match/report";
+import type { Scoreline } from "@om/db/prediction-points";
 import { isTracked } from "@/src/lib/match/tracking";
 import { hasKickedOff } from "@/src/lib/predictions/window";
 import { getUpcomingMatches } from "@/src/lib/data/matches";
@@ -73,8 +72,8 @@ export function getStadiumInfo(homeTeam: string): StadiumInfo {
 
 export interface MatchPresentationData extends MatchMoment {
   match: MatchView;
-  /** Score, avec buteurs et statistiques si une source les donne ; présent si et seulement si le match est terminé (`phase: "after"`). */
-  report: MatchReport | null;
+  /** Présent si et seulement si le match est terminé (`phase: "after"`). */
+  score: Scoreline | null;
   /**
    * Résultats de la saison connus : la forme en vient, comme le classement une fois le match commencé.
    * Faux s'ils manquent (Europa League, synchro pas encore passée) : on le dit, sans rien afficher à la place.
@@ -97,8 +96,9 @@ export interface MatchPresentationData extends MatchMoment {
   standings: readonly StandingRow[];
   homeForm: TeamFormData;
   awayForm: TeamFormData;
-  homeCoach: CoachProfile;
-  awayCoach: CoachProfile;
+  /** Nom enregistré pour ce match par la synchro, figé au coup d'envoi, ou correction du staff. null : inconnu. */
+  homeCoach: string | null;
+  awayCoach: string | null;
   lineups: MatchLineups;
   editorialPreview: MatchEditorialPreview;
   upcomingMatches: MatchView[];
@@ -118,11 +118,6 @@ async function findFixture(match: MatchView, home: string, away: string): Promis
 }
 
 const DAY_MS = 24 * 3600 * 1000;
-
-/** Absents déclarés par la rédaction. */
-function absentsOf(lineup: ProbableLineup): TeamSheet["absents"] {
-  return (lineup.unavailable ?? []).map(({ player, reason }) => ({ name: player.displayName, reason, starts: player.starts }));
-}
 
 export async function getMatchPresentationData(
   match: MatchView,
@@ -149,8 +144,8 @@ export async function getMatchPresentationData(
       : null;
   const ligue1Matches = await getLigue1SeasonMatches(seasonYear);
   const played = competition === "ligue1" && hasKickedOff(match) ? findPlayed(match, ligue1Matches) : null;
-  const report = buildMatchReport(official, played);
-  const moment = matchMoment(match, report !== null);
+  const score = official ?? (played && { home: played.homeGoals, away: played.awayGoals });
+  const moment = matchMoment(match, score !== null);
   const kickedOff = moment.phase !== "before";
 
   // 1. Récupération concurrente de toutes les sources selon la compétition
@@ -186,8 +181,8 @@ export async function getMatchPresentationData(
     table.find((s) => resolveTeamName(s.clubName) === team || s.clubName.toLowerCase() === team.toLowerCase());
   const homeStanding = standingOf(homeCanonical);
   const awayStanding = standingOf(awayCanonical);
-  const homeForm = formAtKickoff(homeProfile, competition);
-  const awayForm = formAtKickoff(awayProfile, competition);
+  const homeForm = formAtKickoff(homeProfile);
+  const awayForm = formAtKickoff(awayProfile);
 
   const [headToHead, lineups] = await Promise.all([
     isEuropa ? [] : getLigue1HeadToHead(homeCanonical, awayCanonical, kickoff, ligue1Matches),
@@ -217,30 +212,20 @@ export async function getMatchPresentationData(
   }
 
   // 5. Textes de l'avant-match
-  const coachOf = (side: "home" | "away", canonical: string): CoachProfile => ({
-    name:
-      (side === "home" ? overrides.homeCoach ?? match.home_coach : overrides.awayCoach ?? match.away_coach)?.trim() ||
-      null,
-    style: styleOf(league, canonical),
-  });
-  const homeCoach = coachOf("home", homeCanonical);
-  const awayCoach = coachOf("away", awayCanonical);
+  const homeCoach = (overrides.homeCoach ?? match.home_coach)?.trim() || null;
+  const awayCoach = (overrides.awayCoach ?? match.away_coach)?.trim() || null;
 
   const sheetOf = (
     profile: TeamSheet["profile"],
-    coach: CoachProfile,
+    coach: string | null,
     standing: StandingRow | undefined,
     lineup: ProbableLineup,
   ): TeamSheet => ({
     profile,
-    coach: coach.name,
-    formation: null,
+    coach,
     // Pas de points en jeu en Coupe : les phrases sur l'écart au classement n'auraient pas de sens.
     standing: !isCup && standing ? { rank: standing.rank, points: standing.points } : null,
-    squad: [],
-    absents: absentsOf(lineup),
-    // Les matchs européens ne sont pas suivis : dire qui a eu le moins de repos serait hasardeux.
-    shortRest: null,
+    absents: (lineup.unavailable ?? []).map((u) => u.player.displayName),
   });
 
   // Les forces du modèle sont réajustées après coup : une fois le match commencé, seule compte la prédiction
@@ -268,6 +253,8 @@ export async function getMatchPresentationData(
   const paragraphs = overrides.paragraphs ?? composed.paragraphs;
   const editorialPreview: MatchEditorialPreview = {
     ...composed,
+    keyPlayer: null,
+    opponentKeyPlayer: null,
     ...textOverrides,
     readTimeMinutes: readTimeOf(paragraphs),
     dataThrough: [homeProfile.matches[0]?.date, awayProfile.matches[0]?.date].filter(Boolean).sort().pop() ?? null,
@@ -281,7 +268,7 @@ export async function getMatchPresentationData(
   return {
     ...moment,
     match,
-    report,
+    score,
     hasSeasonResults: seasonMatches.length > 0,
     isTracked: isTracked(competition),
     standingsFrozenAt: frozenSnapshot?.syncedAt ?? null,

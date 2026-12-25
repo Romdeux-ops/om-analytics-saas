@@ -5,9 +5,9 @@ import Link from "next/link";
 import { currentSeasonYear, formatSeason } from "@om/db/season";
 import type { MatchPresentationData } from "@/src/lib/data/match-presentation";
 import type { MatchLineups } from "@/src/lib/types/lineup";
-import { areComplete, hasStarters } from "@/src/lib/lineup/typed";
+import { hasContent } from "@/src/lib/lineup/edit";
+import { areComplete } from "@/src/lib/lineup/typed";
 import { MatchHeroBanner } from "@/src/components/presentation/MatchHeroBanner";
-import { MatchStatsSection } from "@/src/components/presentation/MatchStatsSection";
 import { TeamFormSection } from "@/src/components/presentation/TeamFormSection";
 import { StandingsComparisonSection } from "@/src/components/presentation/StandingsComparisonSection";
 import { MatchEditorialSection } from "@/src/components/presentation/MatchEditorialSection";
@@ -36,7 +36,7 @@ interface MatchPresentationViewProps {
 /** La fiche d'un match : l'affiche avant, ce qu'on sait pendant, l'édition d'après-match ensuite. */
 export function MatchPresentationView({ data, community, initialTab = "presentation" }: MatchPresentationViewProps) {
   const { isAdmin } = useAuth();
-  const { phase, match, report } = data;
+  const { phase, match } = data;
 
   // État local réactif pour les compositions
   const [lineups, setLineups] = useState<MatchLineups>(data.lineups);
@@ -75,7 +75,7 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
   );
 
   // Sans source pour les feuilles de match, seule la saisie du staff remplit cette rubrique, et ouvre les notes.
-  const hasLineups = [lineups.home, lineups.away].some((l) => hasStarters(l) || (l.unavailable ?? []).length > 0);
+  const hasLineups = hasContent(lineups.home) || hasContent(lineups.away);
   const lineupsSection =
     hasLineups || isAdmin ? (
       <ProbableLineupsSection
@@ -167,7 +167,6 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
 
           {phase === "after" && (
             <>
-              {report && <MatchStatsSection stats={report.stats} />}
               {community && <RatingsVerdict data={community.ratings} onOpenRatings={() => openTab("notes")} />}
               {predictions}
               {community?.wrapUp && (
@@ -216,7 +215,6 @@ function PreMatchSections({ data, season, isAdmin }: { data: MatchPresentationDa
           {...teams}
           homeForm={data.homeForm}
           awayForm={data.awayForm}
-          competition={competition}
           season={season}
           atKickoff={atKickoff}
         />
@@ -242,8 +240,8 @@ function PreMatchSections({ data, season, isAdmin }: { data: MatchPresentationDa
       <MatchEditorialSection
         {...teams}
         editorial={data.editorialPreview}
-        homeCoach={data.homeCoach.name}
-        awayCoach={data.awayCoach.name}
+        homeCoach={data.homeCoach}
+        awayCoach={data.awayCoach}
         matchId={match.id}
         isAdmin={isAdmin}
       />

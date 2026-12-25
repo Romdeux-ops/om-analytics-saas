@@ -17,7 +17,6 @@
     "matches:check-sync": "bun run scripts/check-matches-sync.ts",
     "matches:check-coaches": "bun run scripts/check-match-coaches.ts",
     "db:check-access": "bun run scripts/check-table-access.ts",
-    "sheets:check": "bun run scripts/check-match-sheets.ts",
     "standings:check-zones": "bun run scripts/check-standing-zones.ts",
     "data:audit": "bun --env-file=../../frontend/.env.local run src/data-audit-cli.ts",
     "data:check-audit": "bun run scripts/check-data-audit.ts"

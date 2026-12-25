@@ -37,11 +37,6 @@ export interface SimPlayer {
   shortName: string;
   jersey: number | null;
   position: PlayerPosition;
-  seasonGoals: number;
-  seasonAssists: number;
-  /** Titularisations et apparitions de la saison (optionnels) : orientent les remplacements. */
-  seasonStarts?: number;
-  seasonAppearances?: number;
 }
 
 /**

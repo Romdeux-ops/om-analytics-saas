@@ -199,13 +199,6 @@ export const SubstitutesBench = memo(function SubstitutesBench({
 
               {player.positionLabel && <span className="label shrink-0 text-ink/50">{player.position}</span>}
 
-              {(player.goals > 0 || player.assists > 0) && (
-                <span className="shrink-0 text-[10px] tabular text-ink/60">
-                  {player.goals > 0 && `${player.goals}B`}
-                  {player.assists > 0 && ` ${player.assists}PD`}
-                </span>
-              )}
-
               {isEditable && onMarkUnavailable && (
                 <span className="ml-1 flex shrink-0 items-center gap-1">
                   <button

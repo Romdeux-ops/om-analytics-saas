@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import type { MatchKey } from "@/src/lib/preview/insights";
-import type { ComposedPreview, KeyPlayer, Tendency } from "@/src/lib/preview/compose";
+import type { ComposedPreview, Tendency } from "@/src/lib/preview/compose";
 import { decodeHtmlEntities } from "@/src/lib/text/html-entities";
 
 export interface ScrapedPressArticle {
@@ -8,6 +8,13 @@ export interface ScrapedPressArticle {
   source: string;
   url: string;
   publishedAt?: string;
+}
+
+/** Joueur à suivre : écrit par le staff, aucune source ne donne les buteurs. */
+export interface KeyPlayer {
+  name: string;
+  team: string;
+  description: string;
 }
 
 /** Champs que le staff peut réécrire. Tout le reste est recalculé à chaque affichage. */
@@ -36,6 +43,8 @@ export const OVERRIDABLE_FIELDS = [
 ] as const satisfies readonly (keyof EditorialOverrides)[];
 
 export interface MatchEditorialPreview extends ComposedPreview {
+  keyPlayer: KeyPlayer | null;
+  opponentKeyPlayer: KeyPlayer | null;
   readTimeMinutes: number;
   /** Date du dernier match pris en compte dans les chiffres. */
   dataThrough: string | null;
