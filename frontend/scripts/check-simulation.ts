@@ -13,7 +13,7 @@ import { applyLiveResults } from "@/src/lib/simulation/standings";
 import { buildMultiplexFixtures } from "@/src/lib/simulation/matchday";
 import { Rng } from "@/src/lib/simulation/rng";
 import { chooseSubstitution, MIN_ON_PITCH, SCORE_MATTERS_FROM } from "@/src/lib/simulation/substitutions";
-import { stateAt } from "@/src/lib/simulation/timeline";
+import { isSwinging, lastTurningPoint, stateAt, sweptZones, swingsAt } from "@/src/lib/simulation/timeline";
 import type { SimPlayer, SimulatedMatch } from "@/src/lib/simulation";
 import type { StandingRow } from "@/src/lib/types/standing";
 
@@ -472,6 +472,56 @@ check("un match simulé en moins de 20 ms (navigateur : 1 + 8 matchs)", msPerMat
   check(
     "explication : Ligue 1 uniquement, rien hors du modèle",
     explainPrediction(params, "Marseille", "Olympiacos") === null && buildSimulationModelData(params, "Marseille", "Olympiacos").explanation === undefined,
+  );
+}
+
+// 14. La règle qui bascule : avant / après un but ou un carton rouge, jamais après un but refusé.
+{
+  let wrongDirection = 0;
+  let wrongMoment = 0;
+  let annulledSeen = 0;
+  let annulledKept = 0;
+  let seen = { goal: 0, red: 0 };
+  for (let seed = 1; seed <= 1000; seed++) {
+    const m = runSimulation(calibratedInput, seed);
+    const refused = new Set(m.events.filter((e) => e.type === "var" && e.varOverturned).map((e) => e.varTargetId));
+    annulledSeen += refused.size;
+    for (const e of m.events) {
+      if (!e.team || (e.type !== "goal" && e.type !== "red")) continue;
+      const shownAt = Math.ceil(e.t);
+      const point = lastTurningPoint(m, shownAt)!;
+      if (refused.has(e.id)) {
+        if (point?.event.id === e.id) annulledKept += 1;
+        continue;
+      }
+      // Deux faits dans la même minute : l'instantané les montre ensemble, on ne juge que les minutes à un seul fait.
+      const sameMinute = m.events.filter((o) => (o.type === "goal" || o.type === "red") && !refused.has(o.id) && Math.ceil(o.t) === shownAt);
+      if (sameMinute.length > 1) continue;
+      seen = { ...seen, [e.type]: seen[e.type] + 1 };
+      if (point.event.id !== e.id || point.shownAt !== shownAt || point.before !== m.frames[shownAt - 1].winProbability) wrongMoment += 1;
+      // À minute égale : dans les dernières secondes, le temps écoulé peut peser plus qu'un but qui ne sauve rien.
+      const without = winProbabilityAt(m, m.events.filter((o) => o !== e && o.varTargetId !== e.id), shownAt);
+      const gain = m.frames[shownAt].winProbability[e.team] - without[e.team];
+      if (e.type === "goal" ? gain < -1e-9 : gain > 1e-9) wrongDirection += 1;
+    }
+  }
+  check(`bascule : elle part de la position affichée juste avant (${seen.goal} buts, ${seen.red} rouges)`, wrongMoment === 0 && seen.red > 0);
+  check("bascule : à minute égale, un but n'enlève jamais de probabilité à son équipe, un rouge n'en donne jamais", wrongDirection === 0);
+  check(`bascule : un but refusé n'en est pas une (${annulledSeen} buts refusés)`, annulledSeen > 0 && annulledKept === 0);
+
+  const point = lastTurningPoint(runSimulation(calibratedInput, 1), 200)!;
+  const visible = (speed: number, seconds: number) => isSwinging(point, point.shownAt + seconds * speed, speed);
+  check("bascule : hachures visibles 1,2 s réelle à ×1, ×2 et ×4, jamais à ×10", [1, 2, 4].every((s) => visible(s, 0) && visible(s, 1.19) && !visible(s, 1.21)) && !visible(10, 0) && !swingsAt(10));
+
+  const p = (home: number, draw: number) => ({ home, draw, away: 1 - home - draw });
+  const near = (zones: { from: number; to: number }[], expected: number[][]) =>
+    zones.length === expected.length && zones.every((z, i) => Math.abs(z.from - expected[i][0]) + Math.abs(z.to - expected[i][1]) < 1e-9);
+  check(
+    "bascule : zones balayées exactes, séparées, fusionnées ou absentes",
+    near(sweptZones(p(0.4, 0.3), p(0.5, 0.3)), [[0.4, 0.5], [0.7, 0.8]]) &&
+      near(sweptZones(p(0.5, 0.3), p(0.4, 0.3)), [[0.4, 0.5], [0.7, 0.8]]) &&
+      near(sweptZones(p(0.4, 0.2), p(0.7, 0.2)), [[0.4, 0.9]]) &&
+      near(sweptZones(p(0.4, 0.3), p(0.4, 0.3)), []),
   );
 }
 

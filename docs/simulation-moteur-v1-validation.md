@@ -269,7 +269,8 @@ disponible, ces valeurs sont stockées à titre informatif (`xg.used = false`) e
 
 ## 8. Contrôles
 
-`bun scripts/check-simulation.ts` depuis `frontend/` : 42 contrôles, tous passent.
+`bun scripts/check-simulation.ts` depuis `frontend/` : 61 contrôles, tous passent. Le tableau reprend les mesures de la v1 ; s'y ajoutent les
+remplacements, l'explication de la prédiction et la bascule de la règle 1/N/2.
 
 | Famille | Résultat |
 |---|---|
@@ -326,6 +327,10 @@ Quand l'issue la plus probable atteint 70 %, une mention de prudence cite la cal
 68 % observés, 68 cas). L'intervalle ne couvre que l'incertitude sur les forces : il ne corrige pas le surcroît
 de confiance, d'où les deux informations côte à côte. En cours de match, ni l'un ni l'autre n'est affiché : une
 probabilité élevée y vient du score, pas du modèle de forces.
+
+En cours de match, la règle 1/N/2 affiche la variation depuis le dernier but ou carton rouge simulé. La limite glisse en
+350 ms et la zone balayée reste hachurée 1,2 s ; à ×10 et en mouvement réduit, la nouvelle position est directe et la
+variation reste écrite. Un but refusé n'est pas une bascule.
 
 Multiplex : un match de la journée déjà joué affiche son score réel, étiqueté « score réel ». Il n'est ni
 prédit ni simulé, et il n'est pas rajouté au classement en direct, qui le compte déjà.
