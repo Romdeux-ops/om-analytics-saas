@@ -154,7 +154,7 @@ function MatchesToRateList({ matches }: { matches: MatchToRate[] }) {
                 {shortTeamName(m.homeTeam)} – {shortTeamName(m.awayTeam)}
               </span>
               <span className="label mt-1 block opacity-60">
-                Clôture <span className="capitalize">{formatClosing(m.closesAt)}</span>
+                Clôture {formatClosing(m.closesAt)}
               </span>
             </span>
             <span className="label shrink-0">
