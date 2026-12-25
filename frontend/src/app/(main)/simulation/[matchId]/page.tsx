@@ -50,7 +50,7 @@ export default async function SimulationPage({ params, searchParams }: Simulatio
   }
 
   const presentationData = await getMatchPresentationData(match);
-  const community = await getMatchCommunityData(match, presentationData.lineups);
+  const community = await getMatchCommunityData(match);
   const initialTab = TABS.find((t) => t === tab);
 
   return <MatchPresentationView data={presentationData} community={community} initialTab={initialTab} />;

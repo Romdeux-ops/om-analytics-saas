@@ -42,7 +42,7 @@ export default async function SimulationIndexPage() {
   }
 
   const presentationData = await getMatchPresentationData(match);
-  const community = await getMatchCommunityData(match, presentationData.lineups);
+  const community = await getMatchCommunityData(match);
 
   return <MatchPresentationView data={presentationData} community={community} />;
 }

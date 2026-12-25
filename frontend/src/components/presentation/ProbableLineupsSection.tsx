@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import { LineupPitch, SubstitutesBench } from "@/src/components/simulation/LineupPitch";
 import { UnavailablePlayersSection } from "@/src/components/simulation/UnavailablePlayersSection";
+import { areOfficial, isOfficial, originLabel } from "@/src/lib/lineup/origin";
+import { cn } from "@/src/lib/ui/cn";
 import { shortTeamName } from "@/src/lib/ui/teams";
 import type { AbsenceReason, Formation, LineupSlot, MatchLineups, ProbableLineup, RosterPlayer } from "@/src/lib/types/lineup";
 import { buildProbableLineup } from "@/src/lib/data/lineup";
@@ -40,6 +42,9 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   onLineupsChange,
 }: ProbableLineupsSectionProps) {
   const router = useRouter();
+  const official = areOfficial(lineups);
+  // Une feuille de match officielle ne se corrige pas.
+  const canEdit = isAdmin && !official;
   const homeShort = shortTeamName(homeTeamName);
   const awayShort = shortTeamName(awayTeamName);
 
@@ -305,7 +310,13 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
       <div className={`space-y-6 ${editing ? "outline-2 outline-offset-8 outline-dashed outline-ink" : ""}`}>
         <p className="label flex items-center justify-between text-ink/60">
           <span>{teamKey === "home" ? "Domicile" : "Extérieur"}</span>
-          {editing && <span className="bg-ink px-1.5 py-0.5 text-paper">Édition</span>}
+          {editing ? (
+            <span className="bg-ink px-1.5 py-0.5 text-paper">Édition</span>
+          ) : (
+            <span className={cn("px-1.5 py-0.5", isOfficial(lineup.origin) ? "bg-ink text-paper" : "border border-dashed border-ink")}>
+              {originLabel(lineup.origin)}
+            </span>
+          )}
         </p>
 
         <LineupPitch
@@ -325,17 +336,20 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
           onMarkUnavailable={(player, reason) => handleMarkUnavailable(teamKey, player, reason)}
         />
 
-        <UnavailablePlayersSection
-          unavailable={lineup.unavailable ?? []}
-          teamName={teamName}
-          isEditable={editing}
-          onToggleReason={(id) => handleToggleUnavailableReason(teamKey, id)}
-          onRestorePlayer={(id) => handleRestorePlayer(teamKey, id)}
-          onAddClick={() => {
-            setEditingTeam(teamKey);
-            setIsAbsenceModalOpen(true);
-          }}
-        />
+        {/* La feuille de match ne dit rien des absents : sans saisie du staff, on n'affirme rien. */}
+        {(!isOfficial(lineup.origin) || lineup.unavailable?.length) && (
+          <UnavailablePlayersSection
+            unavailable={lineup.unavailable ?? []}
+            teamName={teamName}
+            isEditable={editing}
+            onToggleReason={(id) => handleToggleUnavailableReason(teamKey, id)}
+            onRestorePlayer={(id) => handleRestorePlayer(teamKey, id)}
+            onAddClick={() => {
+              setEditingTeam(teamKey);
+              setIsAbsenceModalOpen(true);
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -349,11 +363,16 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
     <section>
       <SectionHeading
         index="05"
-        title="Les onze probables"
-        subtitle="11 de départ, schémas tactiques et bancs complets"
+        className="flex-wrap md:flex-nowrap"
+        title={official ? "Les onze officiels" : "Les onze probables"}
+        subtitle={
+          official
+            ? "La feuille de match : titulaires, schémas et bancs"
+            : "11 de départ, schémas tactiques et bancs, avant la feuille de match"
+        }
         action={
           <span className="flex flex-wrap items-center justify-end gap-2">
-            {isAdmin && (
+            {canEdit && (
               <button
                 type="button"
                 onClick={() => {
@@ -402,7 +421,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
       />
 
       {/* Panneau tactique Staff / Admin */}
-      {isAdmin && isEditMode && lineups && (
+      {canEdit && isEditMode && lineups && (
         <div className="ink-block mb-8 space-y-5 p-5">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-paper/25 pb-3">
             <div>

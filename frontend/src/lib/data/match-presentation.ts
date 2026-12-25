@@ -2,7 +2,8 @@ import type { MatchView } from "@om/db";
 import { getOmFixtures } from "@/src/lib/data/calendar";
 import { getCompetition, getLigue1Standings, getEuropaStandings } from "@/src/lib/data/competitions";
 import { getMatchForm, type TeamFormData } from "@/src/lib/data/team-form";
-import { getMatchLineups, withUsualFormation } from "@/src/lib/data/lineup";
+import { getMatchLineups, type LastMatch } from "@/src/lib/data/match-lineups";
+import { ESPN_LEAGUES } from "@/src/lib/data/match-sheets";
 import type { CoachProfile } from "@/src/lib/data/coaches";
 import { getMatchPress, readOverrides, readTimeOf, type MatchEditorialPreview } from "@/src/lib/data/match-preview";
 import { getSeasonMatches, getUsualFormation } from "@/src/lib/data/season-matches";
@@ -99,20 +100,6 @@ async function findFixture(match: MatchView, home: string, away: string): Promis
   );
 }
 
-/** Compositions probables écrasées par celles enregistrées par le staff. */
-export function applyCustomLineup(
-  lineups: MatchLineups | null,
-  customLineup: Record<string, unknown> | null | undefined,
-): MatchLineups | null {
-  if (!lineups || !customLineup) return lineups;
-  const custom = customLineup as Partial<MatchLineups>;
-  return {
-    ...lineups,
-    home: custom.home ?? lineups.home,
-    away: custom.away ?? lineups.away,
-  };
-}
-
 const DAY_MS = 24 * 3600 * 1000;
 
 /** Dernier match de l'équipe, toutes compétitions suivies, s'il date de 4 jours au plus. */
@@ -162,7 +149,6 @@ export async function getMatchPresentationData(
   const [
     standings,
     { home: homeForm, away: awayForm },
-    lineupsResult,
     upcomingMatches,
     customization,
     nextUnplayedMatch,
@@ -172,10 +158,6 @@ export async function getMatchPresentationData(
   ] = await Promise.all([
     isEuropa ? getEuropaStandings() : getLigue1Standings(),
     getMatchForm(homeCanonical, awayCanonical, competition),
-    getMatchLineups(homeCanonical, awayCanonical).catch((err) => {
-      console.warn("[match-presentation] Compositions non disponibles:", err);
-      return null;
-    }),
     getUpcomingMatches(10),
     getMatchCustomization(db, match.id).catch(() => null),
     (async () => {
@@ -209,19 +191,18 @@ export async function getMatchPresentationData(
   const league = buildLeague(seasonMatches, kickoff);
   const homeProfile = buildTeamProfile(seasonMatches, homeCanonical, kickoff);
   const awayProfile = buildTeamProfile(seasonMatches, awayCanonical, kickoff);
-  const [homeFormation, awayFormation, headToHead] = await Promise.all([
-    getUsualFormation(isEuropa ? "uefa.europa" : "fra.1", homeProfile.matches),
-    getUsualFormation(isEuropa ? "uefa.europa" : "fra.1", awayProfile.matches),
+  const statsLeague = ESPN_LEAGUES[isEuropa ? "europa" : "ligue1"];
+  // Même compétition que l'affiche : l'OM aligne souvent un autre onze en Europe qu'en championnat.
+  const lastOf = ([last]: typeof homeProfile.matches): LastMatch | null =>
+    last ? { league: statsLeague, id: last.id, isHome: last.isHome } : null;
+  const [homeFormation, awayFormation, headToHead, lineups] = await Promise.all([
+    getUsualFormation(statsLeague, homeProfile.matches),
+    getUsualFormation(statsLeague, awayProfile.matches),
     isEuropa ? [] : getLigue1HeadToHead(homeCanonical, awayCanonical, kickoff, ligue1Matches),
+    getMatchLineups(match, { home: lastOf(homeProfile.matches), away: lastOf(awayProfile.matches) }, customization),
   ]);
 
-  // 3. Corrections du staff : compositions (donc absences) et textes
-  const probableLineups = lineupsResult && {
-    ...lineupsResult,
-    home: withUsualFormation(lineupsResult.home, homeFormation?.formation),
-    away: withUsualFormation(lineupsResult.away, awayFormation?.formation),
-  };
-  const finalLineups = applyCustomLineup(probableLineups, customization?.customLineup);
+  // 3. Corrections du staff sur les textes (celles des compositions sont déjà appliquées)
   const overrides = readOverrides(customization?.customEditorial);
 
   const isNextMatch = !isCup && !match.postponed && (nextUnplayedMatch ? nextUnplayedMatch.id === match.id : true);
@@ -291,8 +272,8 @@ export async function getMatchPresentationData(
   // Les forces du modèle intègrent déjà le résultat d'un match joué : pas de pronostic après coup.
   const model = simulation.main && !match.played ? modelSummary(simulation.main) : null;
   const composed = composePreview({
-    home: sheetOf(homeProfile, homeCoach, homeStanding, finalLineups?.home),
-    away: sheetOf(awayProfile, awayCoach, awayStanding, finalLineups?.away),
+    home: sheetOf(homeProfile, homeCoach, homeStanding, lineups?.home),
+    away: sheetOf(awayProfile, awayCoach, awayStanding, lineups?.away),
     league,
     headToHead,
     competitionLabel: statsLabel,
@@ -333,7 +314,7 @@ export async function getMatchPresentationData(
     awayForm,
     homeCoach,
     awayCoach,
-    lineups: finalLineups,
+    lineups,
     editorialPreview,
     upcomingMatches,
     isNextMatch,

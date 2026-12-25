@@ -1,5 +1,4 @@
-import type { MatchLineups, ProbableLineup } from "@/src/lib/types/lineup";
-import { isOmTeam } from "@/src/lib/ui/teams";
+import type { ProbableLineup } from "@/src/lib/types/lineup";
 import type { RateablePlayer } from "./types";
 
 /** Clé de rapprochement entre noms ESPN (notes) et noms de l'effectif en base. */
@@ -12,28 +11,15 @@ export function normalizePlayerName(name: string): string {
     .trim();
 }
 
-export interface OmSide {
-  teamName: string;
-  lineup: ProbableLineup;
-}
+/** Joueurs notables : les titulaires, puis les remplaçants entrés en jeu quand on les connaît. */
+export function rateablePlayersOf(lineup: ProbableLineup | null): RateablePlayer[] {
+  if (!lineup) return [];
 
-export function omSideOf(lineups: MatchLineups): OmSide | null {
-  if (isOmTeam(lineups.homeTeam)) return { teamName: lineups.homeTeam, lineup: lineups.home };
-  if (isOmTeam(lineups.awayTeam)) return { teamName: lineups.awayTeam, lineup: lineups.away };
-  return null;
-}
-
-/** Joueurs OM notables : titulaires de la composition retenue, puis remplaçants. */
-export function rateablePlayersOf(side: OmSide | null): {
-  teamName: string | null;
-  players: RateablePlayer[];
-} {
-  if (!side) return { teamName: null, players: [] };
-
+  const entered = lineup.enteredIds && new Set(lineup.enteredIds);
   const seen = new Set<string>();
   const players: RateablePlayer[] = [];
 
-  for (const slot of side.lineup.starters) {
+  for (const slot of lineup.starters) {
     if (!slot.player.id || seen.has(slot.player.id)) continue;
     seen.add(slot.player.id);
     players.push({
@@ -47,8 +33,8 @@ export function rateablePlayersOf(side: OmSide | null): {
     });
   }
 
-  for (const player of side.lineup.substitutes) {
-    if (!player.id || seen.has(player.id)) continue;
+  for (const player of lineup.substitutes) {
+    if (!player.id || seen.has(player.id) || (entered && !entered.has(player.id))) continue;
     seen.add(player.id);
     players.push({
       key: player.id,
@@ -61,5 +47,5 @@ export function rateablePlayersOf(side: OmSide | null): {
     });
   }
 
-  return { teamName: side.teamName, players };
+  return players;
 }

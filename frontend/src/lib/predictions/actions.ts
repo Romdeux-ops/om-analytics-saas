@@ -73,6 +73,9 @@ export async function submitRatingsAction(
   if (window === "closed") return { ok: false, error: "Les notes de ce match sont closes." };
 
   const players = new Map((await getRateablePlayers(match)).map((p) => [p.key, p]));
+  if (players.size === 0) {
+    return { ok: false, error: "La feuille de match n'est pas encore disponible. Réessaie dans quelques minutes." };
+  }
   const unique = new Map(ratings.map((r) => [r.playerKey, r.rating]));
   if ([...unique.keys()].some((key) => !players.has(key))) {
     return { ok: false, error: "Joueur inconnu dans la composition de ce match." };

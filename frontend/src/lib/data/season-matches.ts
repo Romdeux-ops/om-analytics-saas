@@ -2,13 +2,8 @@ import { unstable_cache } from "next/cache";
 import { currentSeasonYear } from "@om/db/season";
 import { resolveTeamName } from "@/src/lib/data/lineup";
 import { FOOTBALL_CACHE_TAG } from "@/src/lib/data/football";
+import { fetchEspn, getSettledSheet, type EspnLeague } from "@/src/lib/data/match-sheets";
 import type { SeasonGoal, SeasonMatch, Side, SideMatchStats } from "@/src/lib/preview/season-stats";
-
-export type EspnLeague = "fra.1" | "uefa.europa";
-
-const BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer";
-const HEADERS = { "User-Agent": "Mozilla/5.0", Accept: "application/json" };
-const TIMEOUT_MS = 8000;
 
 interface EspnDetail {
   scoringPlay?: boolean;
@@ -98,13 +93,7 @@ export function seasonMonths(seasonYear: number, now: Date): string[] {
 function loadMonth(league: EspnLeague, month: string, isCurrent: boolean): Promise<SeasonMatch[]> {
   return unstable_cache(
     async () => {
-      const res = await fetch(`${BASE}/${league}/scoreboard?dates=${month}&limit=300`, {
-        headers: HEADERS,
-        cache: "no-store",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (!res.ok) throw new Error(`ESPN ${league} ${month} → HTTP ${res.status}`);
-      const data = (await res.json()) as { events?: EspnEvent[] };
+      const data = await fetchEspn<{ events?: EspnEvent[] }>(league, `scoreboard?dates=${month}&limit=300`);
       return (data.events ?? []).flatMap((e) => parseEvent(e) ?? []);
     },
     [`season-month-v1-${league}-${month}`],
@@ -133,29 +122,6 @@ export async function getSeasonMatches(league: EspnLeague): Promise<SeasonMatch[
   }
 }
 
-interface EspnSummary {
-  rosters?: { homeAway: Side; formation?: string }[];
-}
-
-/** Schémas de départ d'un match terminé. Ils ne changent plus : cache long. */
-function loadFormations(league: EspnLeague, eventId: string): Promise<{ home: string | null; away: string | null }> {
-  return unstable_cache(
-    async () => {
-      const res = await fetch(`${BASE}/${league}/summary?event=${eventId}`, {
-        headers: HEADERS,
-        cache: "no-store",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (!res.ok) throw new Error(`ESPN summary ${eventId} → HTTP ${res.status}`);
-      const { rosters = [] } = (await res.json()) as EspnSummary;
-      const of = (side: Side) => rosters.find((r) => r.homeAway === side)?.formation ?? null;
-      return { home: of("home"), away: of("away") };
-    },
-    [`formations-v1-${league}-${eventId}`],
-    { revalidate: 30 * 86_400 },
-  )();
-}
-
 export interface UsualFormation {
   formation: string;
   /** Nombre d'utilisations sur les `sample` derniers matchs connus. */
@@ -170,11 +136,11 @@ export async function getUsualFormation(
 ): Promise<UsualFormation | null> {
   const settled = await Promise.allSettled(
     matches.slice(0, 5).map(async (m) => {
-      const f = await loadFormations(league, m.id);
-      return m.isHome ? f.home : f.away;
+      const sheet = await getSettledSheet(league, m.id);
+      return (m.isHome ? sheet.home : sheet.away).formation;
     }),
   );
-  const used = settled.flatMap((s) => (s.status === "fulfilled" && s.value ? [s.value] : []));
+  const used = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
   if (used.length === 0) return null;
   const counts = new Map<string, number>();
   for (const f of used) counts.set(f, (counts.get(f) ?? 0) + 1);

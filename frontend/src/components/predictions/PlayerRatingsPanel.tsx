@@ -148,7 +148,7 @@ export function PlayerRatingsPanel({ data }: PlayerRatingsPanelProps) {
 
         {substitutes.length > 0 && (
           <PlayerGroup
-            title="Remplaçants (s'ils sont entrés en jeu)"
+            title="Remplaçants"
             players={substitutes}
             ratings={ratings}
             motm={motm}
