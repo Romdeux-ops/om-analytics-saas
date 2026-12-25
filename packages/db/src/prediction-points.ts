@@ -10,11 +10,17 @@ export interface Scoreline {
   away: number;
 }
 
+/** Issue 1/N/2 : victoire à domicile, nul, victoire à l'extérieur. */
+export type MatchOutcome = "home" | "draw" | "away";
+
+export function scoreOutcome({ home, away }: Scoreline): MatchOutcome {
+  if (home === away) return "draw";
+  return home > away ? "home" : "away";
+}
+
 export function predictionPoints(prediction: Scoreline, result: Scoreline): number {
   if (prediction.home === result.home && prediction.away === result.away) {
     return PREDICTION_POINTS.exact;
   }
-  const predicted = Math.sign(prediction.home - prediction.away);
-  const actual = Math.sign(result.home - result.away);
-  return predicted === actual ? PREDICTION_POINTS.outcome : PREDICTION_POINTS.miss;
+  return scoreOutcome(prediction) === scoreOutcome(result) ? PREDICTION_POINTS.outcome : PREDICTION_POINTS.miss;
 }

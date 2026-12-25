@@ -1,7 +1,7 @@
-import type { Scoreline } from "@om/db/prediction-points";
+import type { MatchOutcome, Scoreline } from "@om/db/prediction-points";
 import type { PlayerPosition } from "@/src/lib/types/lineup";
 
-export type { Scoreline };
+export type { MatchOutcome, Scoreline };
 
 export type RatingWindow = "upcoming" | "open" | "closed";
 
@@ -15,6 +15,45 @@ export interface PredictionDistribution {
 
 export interface UserPrediction extends Scoreline {
   points: number | null;
+}
+
+/** Ce que le modèle avait consigné avant le coup d'envoi. */
+export interface ModelPick {
+  status: "pick";
+  /** Score le plus probable. */
+  score: Scoreline;
+  /** Issue la plus probable ; elle peut différer de celle du score le plus probable. */
+  outcome: MatchOutcome;
+  /** Probabilité de cette issue, entre 0 et 1. */
+  probability: number;
+  /** ISO 8601 */
+  writtenAt: string;
+}
+
+/**
+ * `uncovered` : hors Ligue 1. `missing` : aucune prédiction consignée avant le coup d'envoi.
+ * `unavailable` : journal illisible, on ne sait pas.
+ */
+export type ModelSide = ModelPick | { status: "uncovered" | "missing" | "unavailable" };
+
+export interface Versus<T> {
+  me: T;
+  model: T;
+}
+
+export interface DuelResult {
+  points: Versus<number>;
+  /** Issue 1/N/2 trouvée ou non. */
+  outcome: Versus<boolean>;
+}
+
+export interface SeasonDuel {
+  played: number;
+  /** Matchs de Ligue 1 pronostiqués et joués, écartés faute de prédiction consignée. */
+  withoutModel: number;
+  points: Versus<number>;
+  /** Nombre d'issues 1/N/2 trouvées. */
+  outcomes: Versus<number>;
 }
 
 export interface MatchPredictionData {
@@ -35,6 +74,9 @@ export interface MatchPredictionData {
   distribution: PredictionDistribution | null;
   /** Résultat réel (snapshots football), jamais le score simulé. */
   result: Scoreline | null;
+  model: ModelSide;
+  /** Cumul de la saison face au modèle, après le coup d'envoi d'un match de Ligue 1. */
+  seasonDuel: SeasonDuel | null;
 }
 
 export interface RateablePlayer {
@@ -95,6 +137,7 @@ export interface PredictionHistoryItem {
   awayTeam: string;
   kickoff: string;
   prediction: UserPrediction;
+  model: ModelSide;
   result: Scoreline | null;
 }
 

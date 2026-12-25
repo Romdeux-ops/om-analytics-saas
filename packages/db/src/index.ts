@@ -32,8 +32,10 @@ export {
   appendPredictionLog,
   getPredictionLog,
   getPredictionLogFor,
+  getPreMatchPredictions,
   type PredictionLogEntry,
   type PredictionLogRow,
+  type PreMatchPrediction,
   type FootballSnapshot,
 } from "./queries/football";
 export {
@@ -48,7 +50,13 @@ export {
   type NewsItemRecord,
 } from "./queries/news";
 export { scoreMatchPredictions } from "./queries/predictions";
-export { PREDICTION_POINTS, predictionPoints, type Scoreline } from "./prediction-points";
+export {
+  PREDICTION_POINTS,
+  predictionPoints,
+  scoreOutcome,
+  type MatchOutcome,
+  type Scoreline,
+} from "./prediction-points";
 export {
   isQualityPressSource,
   isExcludedPressTitle,

@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { createDb } from "../client";
 import {
   footballSnapshots,
+  matches,
   predictionLog,
   simulationParams,
   type PredictionInterval,
@@ -114,4 +115,42 @@ export async function getPredictionLogFor(
 /** Lecture du journal d'une saison, dans l'ordre d'écriture. */
 export async function getPredictionLog(db: ReturnType<typeof createDb>, season: string): Promise<PredictionLogRow[]> {
   return db.select().from(predictionLog).where(eq(predictionLog.season, season)).orderBy(asc(predictionLog.writtenAt), asc(predictionLog.id));
+}
+
+export interface PreMatchPrediction extends Pick<PredictionLogRow, "homeTeam" | "grid" | "pHome" | "pDraw" | "pAway" | "writtenAt"> {
+  /** Identifiant du match dans `matches`, pas celui de la source. */
+  matchId: number;
+}
+
+/**
+ * Dernière prédiction consignée strictement avant le coup d'envoi, pour chaque match indiqué.
+ * Un match sans ligne au journal (Europe, Coupe, prédiction jamais écrite) est absent du résultat.
+ * Le coup d'envoi est celui de `matches`, à jour en cas de report ou de match avancé.
+ */
+export async function getPreMatchPredictions(
+  db: ReturnType<typeof createDb>,
+  matchIds: readonly number[],
+): Promise<PreMatchPrediction[]> {
+  if (matchIds.length === 0) return [];
+  return db
+    .selectDistinctOn([matches.id], {
+      matchId: matches.id,
+      homeTeam: predictionLog.homeTeam,
+      grid: predictionLog.grid,
+      pHome: predictionLog.pHome,
+      pDraw: predictionLog.pDraw,
+      pAway: predictionLog.pAway,
+      writtenAt: predictionLog.writtenAt,
+    })
+    .from(matches)
+    .innerJoin(
+      predictionLog,
+      and(
+        // Le journal garde l'identifiant football-data.org nu, `matches` le préfixe par sa source.
+        eq(matches.externalId, sql`'football-data:' || ${predictionLog.matchId}`),
+        lt(predictionLog.writtenAt, matches.date),
+      ),
+    )
+    .where(inArray(matches.id, [...matchIds]))
+    .orderBy(matches.id, desc(predictionLog.writtenAt), desc(predictionLog.id));
 }

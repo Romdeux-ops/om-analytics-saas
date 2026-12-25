@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PREDICTION_POINTS } from "@om/db/prediction-points";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { Button } from "@/src/components/ui/Button";
+import { ModelDuel } from "@/src/components/predictions/ModelDuel";
 import { savePredictionAction } from "@/src/lib/predictions/actions";
 import { MAX_PREDICTED_GOALS } from "@/src/lib/predictions/constants";
 import type { MatchPredictionData, PredictionDistribution, Scoreline } from "@/src/lib/predictions/types";
@@ -17,8 +18,8 @@ function Deadline({ data }: { data: MatchPredictionData }) {
   if (data.postponed) return <>Match reporté · ton prono est conservé</>;
   return (
     <>
-      Clôture au coup d&apos;envoi ·{" "}
-      <span className="inline-block first-letter:uppercase">{formatKickoffLong(data.kickoff, data.timeTbd)}</span>
+        Clôture au coup d&apos;envoi ·{" "}
+        <span className="inline-block first-letter:uppercase">{formatKickoffLong(data.kickoff, data.timeTbd)}</span>
     </>
   );
 }
@@ -92,42 +93,45 @@ function OpenPrediction({ data }: { data: MatchPredictionData }) {
   }
 
   return (
-    <div className="p-4">
-      {/* Côte à côte quand la carte est assez large, une équipe par ligne sinon. */}
-      <div className="grid gap-3 @lg:grid-cols-[1fr_auto_1fr] @lg:items-center">
-        <GoalStepper
-          teamName={data.homeTeam}
-          value={score.home}
-          onChange={(home) => setScore((s) => ({ ...s, home }))}
-        />
-        <span className="display hidden text-5xl text-ink/30 @lg:block" aria-hidden="true">
-          –
-        </span>
-        <GoalStepper
-          teamName={data.awayTeam}
-          value={score.away}
-          onChange={(away) => setScore((s) => ({ ...s, away }))}
-        />
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-center gap-4">
-        <Button onClick={handleSave} loading={saving} disabled={!isDirty}>
-          {saved ? "Mettre à jour" : "Valider mon prono"}
-        </Button>
-        {saved && !isDirty && (
-          <span className="label text-ink/60">
-            <span className="mr-1.5 text-accent-text">●</span>
-            Enregistré : {saved.home}–{saved.away}
+    <>
+      <div className="p-4">
+        {/* Côte à côte quand la carte est assez large, une équipe par ligne sinon. */}
+        <div className="grid gap-3 @lg:grid-cols-[1fr_auto_1fr] @lg:items-center">
+          <GoalStepper
+            teamName={data.homeTeam}
+            value={score.home}
+            onChange={(home) => setScore((s) => ({ ...s, home }))}
+          />
+          <span className="display hidden text-5xl text-ink/30 @lg:block" aria-hidden="true">
+            –
           </span>
+          <GoalStepper
+            teamName={data.awayTeam}
+            value={score.away}
+            onChange={(away) => setScore((s) => ({ ...s, away }))}
+          />
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center gap-4">
+          <Button onClick={handleSave} loading={saving} disabled={!isDirty}>
+            {saved ? "Mettre à jour" : "Valider mon prono"}
+          </Button>
+          {saved && !isDirty && (
+            <span className="label text-ink/60">
+              <span className="mr-1.5 text-accent-text">●</span>
+              Enregistré : {saved.home}–{saved.away}
+            </span>
+          )}
+        </div>
+
+        {error && (
+          <p className="label mt-3 text-live-text" role="alert">
+            {error}
+          </p>
         )}
       </div>
-
-      {error && (
-        <p className="label mt-3 text-live-text" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+      <ModelDuel data={data} mine={saved} />
+    </>
   );
 }
 
@@ -191,39 +195,42 @@ function ClosedPrediction({ data }: { data: MatchPredictionData }) {
   const { mine, result, distribution } = data;
 
   return (
-    <div className="grid gap-6 p-4 md:grid-cols-2">
-      <div className="space-y-3">
-        <div>
-          <p className="label text-ink/60">Ton prono</p>
-          <p className="display mt-1 text-6xl tabular leading-none">
-            {mine ? (
-              `${mine.home}–${mine.away}`
-            ) : (
-              <span className="text-ink/30">—</span>
-            )}
-          </p>
-          {!mine && <p className="label mt-1 text-ink/50">Pas de prono pour ce match</p>}
+    <>
+      <div className="grid gap-6 p-4 md:grid-cols-2">
+        <div className="space-y-3">
+          <div>
+            <p className="label text-ink/60">Ton prono</p>
+            <p className="display mt-1 text-6xl tabular leading-none">
+              {mine ? (
+                `${mine.home}–${mine.away}`
+              ) : (
+                <span className="text-ink/30">—</span>
+              )}
+            </p>
+            {!mine && <p className="label mt-1 text-ink/50">Pas de prono pour ce match</p>}
+          </div>
+
+          {result ? (
+            <div className="flex items-end gap-4 border-t border-ink pt-3">
+              <div>
+                <p className="label text-ink/60">Score final</p>
+                <p className="display mt-1 text-4xl tabular leading-none">
+                  {result.home}–{result.away}
+                </p>
+              </div>
+              {mine?.points != null && <PointsBadge points={mine.points} />}
+            </div>
+          ) : (
+            <p className="label border-t border-ink pt-3 text-ink/50">
+              Points attribués dès que le résultat officiel est synchronisé.
+            </p>
+          )}
         </div>
 
-        {result ? (
-          <div className="flex items-end gap-4 border-t border-ink pt-3">
-            <div>
-              <p className="label text-ink/60">Score final</p>
-              <p className="display mt-1 text-4xl tabular leading-none">
-                {result.home}–{result.away}
-              </p>
-            </div>
-            {mine?.points != null && <PointsBadge points={mine.points} />}
-          </div>
-        ) : (
-          <p className="label border-t border-ink pt-3 text-ink/50">
-            Points attribués dès que le résultat officiel est synchronisé.
-          </p>
-        )}
+        <CommunityDistribution distribution={distribution} homeTeam={data.homeTeam} awayTeam={data.awayTeam} />
       </div>
-
-      <CommunityDistribution distribution={distribution} homeTeam={data.homeTeam} awayTeam={data.awayTeam} />
-    </div>
+      <ModelDuel data={data} mine={mine} />
+    </>
   );
 }
 

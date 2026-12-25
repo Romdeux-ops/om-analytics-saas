@@ -4,10 +4,12 @@ import { formatSeason } from "@om/db/season";
 import { GuestBanner } from "@/src/components/fan-zone/GuestBanner";
 import { PageSectionHeader } from "@/src/components/layout/PageSectionHeader";
 import { LeaderboardTable } from "@/src/components/predictions/LeaderboardTable";
+import { SeasonDuelTable } from "@/src/components/predictions/ModelDuel";
 import { PredictionCard } from "@/src/components/predictions/PredictionCard";
 import { PredictionHistory } from "@/src/components/predictions/PredictionHistory";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import { getAuthUser } from "@/src/lib/auth/session";
+import { seasonDuel } from "@/src/lib/predictions/duel";
 import {
   getLeaderboard,
   getMatchesToRate,
@@ -15,7 +17,7 @@ import {
   getNextMatchToPredict,
   getPredictionHistory,
 } from "@/src/lib/predictions/queries.server";
-import type { MatchToRate } from "@/src/lib/predictions/types";
+import type { MatchToRate, SeasonDuel } from "@/src/lib/predictions/types";
 import { pageMetadata } from "@/src/lib/site";
 import { shortTeamName } from "@/src/lib/ui/teams";
 
@@ -36,6 +38,7 @@ export default async function PronosticsPage() {
     getMatchesToRate(user?.id),
   ]);
   const nextPrediction = nextMatch ? await getMatchPredictionData(nextMatch, user?.id) : null;
+  const firstPersonalIndex = toRate.length > 0 ? 3 : 2;
   const myEntry = user ? leaderboard.find((e) => e.userId === user.id) : undefined;
 
   return (
@@ -70,14 +73,24 @@ export default async function PronosticsPage() {
           )}
 
           {user && (
-            <section>
-              <SectionHeading
-                index={toRate.length > 0 ? "03" : "02"}
-                title="Mes pronos"
-                subtitle="Ton prono / score final · points"
-              />
-              <PredictionHistory items={history} />
-            </section>
+            <>
+              <section>
+                <SectionHeading
+                  index={`0${firstPersonalIndex}`}
+                  title="Toi contre le modèle"
+                  subtitle={`Ligue 1 · Saison ${formatSeason()}`}
+                />
+                <SeasonDuelSummary duel={seasonDuel(history)} />
+              </section>
+              <section>
+                <SectionHeading
+                  index={`0${firstPersonalIndex + 1}`}
+                  title="Mes pronos"
+                  subtitle="Ton prono / score final · points"
+                />
+                <PredictionHistory items={history} />
+              </section>
+            </>
           )}
         </div>
 
@@ -101,6 +114,17 @@ export default async function PronosticsPage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+function SeasonDuelSummary({ duel }: { duel: SeasonDuel | null }) {
+  if (duel && duel.played > 0) return <SeasonDuelTable duel={duel} />;
+  return (
+    <p className="editorial text-lg text-ink/60">
+      {duel
+        ? "Aucun duel joué cette saison : il faut ton prono et une prédiction du modèle écrite avant le coup d'envoi."
+        : "Les prédictions du modèle sont momentanément illisibles."}
+    </p>
   );
 }
 

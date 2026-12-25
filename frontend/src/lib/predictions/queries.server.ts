@@ -3,6 +3,7 @@ import {
   getMatchCustomization,
   getMatchesByIds,
   getMatchesKickingOffBetween,
+  getPreMatchPredictions,
   type MatchView,
 } from "@om/db";
 import { getAuthUser } from "@/src/lib/auth/session";
@@ -15,6 +16,7 @@ import { createClient } from "@/src/lib/supabase/server";
 import { createPublicClient } from "@/src/lib/supabase/public";
 import { isOmTeam } from "@/src/lib/ui/teams";
 import { LEADERBOARD_SIZE, RATING_CLOSES_AFTER_MS, RATING_OPENS_AFTER_MS } from "./constants";
+import { modelSideOf, seasonDuel } from "./duel";
 import { normalizePlayerName, rateablePlayersOf } from "./rateable";
 import type {
   FanSeasonRating,
@@ -23,6 +25,7 @@ import type {
   MatchPredictionData,
   MatchRatingsData,
   MatchToRate,
+  ModelSide,
   MotmSummary,
   PlayerRatingSummary,
   PredictionDistribution,
@@ -55,6 +58,19 @@ async function buildResultLookup(): Promise<ResultLookup> {
 /** Repli tant que les données en cache datent d'avant les identifiants : l'affiche, dans sa compétition. */
 const teamsKey = (competition: string, home: string, away: string) =>
   `${competition}|${resolveTeamName(home)}|${resolveTeamName(away)}`;
+
+/** Camp du modèle pour ces matchs, lu dans le journal prospectif (jamais recalculé). */
+async function buildModelLookup(matches: readonly MatchView[]): Promise<(match: MatchView) => ModelSide> {
+  const entries = await getPreMatchPredictions(
+    getDb(),
+    matches.map((m) => m.id),
+  ).catch((error: Error) => {
+    warn("journal du modèle", error);
+    return null;
+  });
+  const byMatch = entries && new Map(entries.map((e) => [e.matchId, e]));
+  return (match) => modelSideOf(match, byMatch);
+}
 
 function warn(scope: string, error: { message: string } | null | undefined) {
   if (error) console.warn(`[predictions] ${scope} :`, error.message);
@@ -92,7 +108,7 @@ export async function getMatchPredictionData(
   const supabase = await createClient();
   const kickedOff = hasKickedOff(match);
 
-  const [mineRes, distributionRes, lookup] = await Promise.all([
+  const [mineRes, distributionRes, lookup, modelLookup, history] = await Promise.all([
     userId
       ? supabase
           .from("predictions")
@@ -103,6 +119,8 @@ export async function getMatchPredictionData(
       : null,
     kickedOff ? supabase.rpc("prediction_distribution", { p_match_id: match.id }) : null,
     kickedOff ? buildResultLookup() : null,
+    buildModelLookup([match]),
+    kickedOff && userId && match.competition === "ligue1" ? getPredictionHistory(userId) : null,
   ]);
 
   warn("prono", mineRes?.error);
@@ -121,6 +139,8 @@ export async function getMatchPredictionData(
     mine: mine ? { home: mine.home_score, away: mine.away_score, points: mine.points } : null,
     distribution: toDistribution((distributionRes?.data as DistributionRow[] | null)?.[0]),
     result: lookup?.(match) ?? null,
+    model: modelLookup(match),
+    seasonDuel: history && seasonDuel(history),
   };
 }
 
@@ -251,32 +271,31 @@ export async function getPredictionHistory(userId: string): Promise<PredictionHi
   warn("historique", error);
   if (!data?.length) return [];
 
-  const [matches, lookup] = await Promise.all([
-    getMatchesByIds(
+  const since = seasonStart().getTime();
+  const matches = (
+    await getMatchesByIds(
       getDb(),
       data.map((p) => p.match_id),
-    ),
-    buildResultLookup(),
-  ]);
+    )
+  ).filter((m) => new Date(m.date).getTime() >= since);
+  const [lookup, modelLookup] = await Promise.all([buildResultLookup(), buildModelLookup(matches)]);
   const byMatch = new Map(data.map((p) => [p.match_id, p]));
-  const since = seasonStart().getTime();
 
-  return matches
-    .filter((m) => new Date(m.date).getTime() >= since)
-    .flatMap((m) => {
-      const p = byMatch.get(m.id);
-      if (!p) return [];
-      return [
-        {
-          matchId: m.id,
-          homeTeam: m.home_team_name,
-          awayTeam: m.away_team_name,
-          kickoff: new Date(m.date).toISOString(),
-          prediction: { home: p.home_score, away: p.away_score, points: p.points },
-          result: hasKickedOff(m) ? lookup(m) : null,
-        },
-      ];
-    });
+  return matches.flatMap((m) => {
+    const p = byMatch.get(m.id);
+    if (!p) return [];
+    return [
+      {
+        matchId: m.id,
+        homeTeam: m.home_team_name,
+        awayTeam: m.away_team_name,
+        kickoff: new Date(m.date).toISOString(),
+        prediction: { home: p.home_score, away: p.away_score, points: p.points },
+        model: modelLookup(m),
+        result: hasKickedOff(m) ? lookup(m) : null,
+      },
+    ];
+  });
 }
 
 /** Prochain coup d'envoi à venir, d'après la date (le flag `played` peut venir d'une simulation). */
