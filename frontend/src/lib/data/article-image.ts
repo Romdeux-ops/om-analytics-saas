@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import { decodeHtmlEntities } from "@/src/lib/text/html-entities";
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36";
@@ -46,7 +47,7 @@ async function resolveArticleImage(url: string): Promise<string | null> {
     const articleUrl = url.includes("news.google.com/") ? await decodeGoogleNewsUrl(url) : url;
     const html = await fetchText(articleUrl);
     const content = html.match(META_IMAGE)?.[0].match(/content=["']([^"']+)["']/i)?.[1];
-    return content ? new URL(content.replace(/&amp;/g, "&"), articleUrl).toString() : null;
+    return content ? new URL(decodeHtmlEntities(content), articleUrl).toString() : null;
   } catch (error) {
     console.warn(`[article-image] Pas d'image pour ${url}.`, error instanceof Error ? error.message : error);
     return null;
