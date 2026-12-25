@@ -10,8 +10,10 @@ import { liveOutcome } from "@/src/lib/simulation/live";
 import { buildModelInput, buildSimulationModelData } from "@/src/lib/simulation/model-input";
 import { applyLiveResults } from "@/src/lib/simulation/standings";
 import { buildMultiplexFixtures } from "@/src/lib/simulation/matchday";
+import { Rng } from "@/src/lib/simulation/rng";
+import { chooseSubstitution, MIN_ON_PITCH, SCORE_MATTERS_FROM } from "@/src/lib/simulation/substitutions";
 import { stateAt } from "@/src/lib/simulation/timeline";
-import type { SimPlayer } from "@/src/lib/simulation";
+import type { SimPlayer, SimulatedMatch } from "@/src/lib/simulation";
 import type { StandingRow } from "@/src/lib/types/standing";
 
 let failures = 0;
@@ -346,6 +348,79 @@ check("un match simulé en moins de 20 ms (navigateur : 1 + 8 matchs)", msPerMat
     !!bt && model < find("(1)") && model < find("(3)"),
     bt ? `RPS modèle ${model}, fréquences de base ${find("(1)")}, ancien modèle ${find("(3)")}, cotes ${find("(4)")} (${bt.matches} matchs)` : "backtest absent des paramètres",
   );
+}
+
+// 12. Remplacements. Règles choisies, faute de données : on contrôle qu'elles sont suivies, pas qu'elles sont réalistes.
+{
+  const LINES = ["DEF", "MID", "FWD"] as const;
+  const rank = (p: SimPlayer) => LINES.indexOf(p.position as (typeof LINES)[number]);
+  const byId = new Map([...squad("OM"), ...squad("TFC")].map((p) => [p.id, p]));
+  const subsOf = (m: SimulatedMatch) => m.events.filter((e) => e.type === "substitution");
+
+  let leftAfterEntering = 0;
+  const minutes = new Map<string, number>();
+  const out = new Map<string, number>();
+  let total = 0;
+  for (const engine of ENGINES) {
+    for (let seed = 1; seed <= 1000; seed++) {
+      const entered = new Set<string>();
+      for (const e of subsOf(runSimulation(input, seed, engine))) {
+        if (entered.has(e.secondaryPlayerId!)) leftAfterEntering += 1;
+        entered.add(e.playerId!);
+        if (engine !== DEFAULT_ENGINE) continue;
+        total += 1;
+        const slot = e.minute < 65 ? "56-64" : e.minute < 75 ? "65-74" : "75-84";
+        minutes.set(slot, (minutes.get(slot) ?? 0) + 1);
+        const { position } = byId.get(e.secondaryPlayerId!)!;
+        out.set(position, (out.get(position) ?? 0) + 1);
+      }
+    }
+  }
+  check("remplacements : un joueur entré en jeu ne ressort jamais (deux moteurs, 1 000 graines chacun)", leftAfterEntering === 0);
+  const shares = (counts: Map<string, number>) => [...counts].sort().map(([k, n]) => `${k} ${Math.round((100 * n) / total)} %`).join(", ");
+  console.log(`  Répartition simulée (choisie, non comparée à des matchs réels) : minutes ${shares(minutes)} ; sortants ${shares(out)}`);
+
+  // Règles de score, sur la fonction seule : de combien de lignes l'équipe avance-t-elle à chaque changement ?
+  const team = squad("OM");
+  const shifts = (minute: number, lead: number) => {
+    const counts = { back: 0, same: 0, forward: 0 };
+    const rng = new Rng(minute * 100 + lead);
+    for (let i = 0; i < 4000; i++) {
+      const change = chooseSubstitution(rng, { onPitch: team.slice(0, 11), bench: team.slice(11), enteredIds: new Set(), minute, lead })!;
+      const shift = rank(change.incoming) - rank(change.out);
+      counts[shift > 0 ? "forward" : shift < 0 ? "back" : "same"] += 1;
+    }
+    return counts;
+  };
+  const early = [shifts(SCORE_MATTERS_FROM - 1, -2), shifts(SCORE_MATTERS_FROM - 1, 2), shifts(85, 0)];
+  check(`remplacements : poste pour poste avant la ${SCORE_MATTERS_FROM}e ou à égalité`, early.every((c) => c.back === 0 && c.forward === 0));
+  const trailing = shifts(SCORE_MATTERS_FROM, -1);
+  const leading = shifts(SCORE_MATTERS_FROM, 1);
+  check("remplacements : menée en fin de match, l'équipe n'avance que vers l'avant", trailing.forward > 400 && trailing.back === 0, JSON.stringify(trailing));
+  check("remplacements : devant en fin de match, elle ne recule que vers l'arrière", leading.back > 400 && leading.forward === 0, JSON.stringify(leading));
+
+  // Cas limites : ligne au minimum, banc sans joueur de champ, plus aucun titulaire à sortir.
+  const threeBack = team.slice(0, 11).filter((p) => p.id !== "OM1");
+  let brokenLine = 0;
+  for (let i = 0; i < 2000; i++) {
+    const change = chooseSubstitution(new Rng(i), { onPitch: threeBack, bench: team.slice(11), enteredIds: new Set(), minute: 85, lead: -1 });
+    if (change?.out.position === "DEF" && change.incoming.position !== "DEF") brokenLine += 1;
+  }
+  check(`remplacements : jamais moins de ${MIN_ON_PITCH.DEF} défenseurs par choix tactique`, brokenLine === 0);
+  const context = { onPitch: team.slice(0, 11), enteredIds: new Set<string>(), minute: 80, lead: 0 };
+  check(
+    "remplacements : pas de changement sans joueur de champ sur le banc, ni si tous les présents sont déjà entrés",
+    chooseSubstitution(new Rng(1), { ...context, bench: [team[0]] }) === null &&
+      chooseSubstitution(new Rng(1), { ...context, bench: team.slice(11), enteredIds: new Set(team.map((p) => p.id)) }) === null,
+  );
+
+  // Les remplacements ont leur propre tirage : avec ou sans banc, même score, mêmes minutes, mêmes probabilités.
+  const noBench = { ...calibratedInput, home: { ...calibratedInput.home, bench: [] }, away: { ...calibratedInput.away, bench: [] } };
+  const skeleton = (m: SimulatedMatch) =>
+    JSON.stringify([m.events.filter((e) => e.type !== "substitution").map((e) => [e.t, e.type, e.team, e.xg]), m.frames]);
+  let moved = 0;
+  for (let seed = 1; seed <= 300; seed++) if (skeleton(runSimulation(calibratedInput, seed)) !== skeleton(runSimulation(noBench, seed))) moved += 1;
+  check("remplacements sans effet sur les buts, les cartons ni les probabilités, à graine égale (300 graines)", moved === 0);
 }
 
 console.log(failures === 0 ? "\nTous les contrôles passent." : `\n${failures} contrôle(s) en échec.`);

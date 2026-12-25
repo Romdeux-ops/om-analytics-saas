@@ -19,8 +19,9 @@
 import { DEFAULT_EVENT_RATES, scoreGrid, type CountModel, type EventRates } from "@om/match-model";
 import { commentary } from "../commentary";
 import { intensitySegments, liveOutcome, type LiveContext, type LiveState, type RedScenario } from "../live";
-import type { Rng } from "../rng";
+import { deriveSeed, Rng } from "../rng";
 import { expectedGoals } from "../strength";
+import { chooseSubstitution, planSubstitutions } from "../substitutions";
 import type {
   EventImportance,
   MatchSimulationInput,
@@ -37,19 +38,20 @@ export const DIXON_COLES_ENGINE_ID = "dixon-coles";
 
 /**
  * Valeurs par défaut NON mesurées : football-data.co.uk ne fournit ni passes décisives, ni hors-jeu,
- * ni VAR, ni remplacements, ni temps additionnel. Ordres de grandeur usuels, sans effet sur le score.
+ * ni VAR, ni temps additionnel. Ordres de grandeur usuels, sans effet sur le score. Les remplacements,
+ * non mesurés eux aussi, ont leurs règles dans `../substitutions.ts`.
  */
 const ASSIST_RATE = 0.72;
 const OFFSIDES_PER_TEAM = 1.9;
 const VAR_CONFIRMED_RATE = 0.07;
 const DISALLOWED_GOALS_PER_TEAM = 0.045;
 const BIG_CHANCE_SHARE = 0.12;
-const SUBSTITUTION_MINUTES = [56, 60, 64, 68, 71, 75, 79, 84];
+/** Les remplacements ont leur propre tirage : les régler ne déplace ni un but ni un carton, à graine égale. */
+const SUBSTITUTION_SEED_SALT = 7001;
 
 const SCORER_WEIGHT = { GK: 0.01, DEF: 0.7, MID: 2, FWD: 5 } as const;
 const ASSIST_WEIGHT = { GK: 0.05, DEF: 1.2, MID: 3, FWD: 2 } as const;
 const FOUL_WEIGHT = { GK: 0.05, DEF: 2.2, MID: 2, FWD: 1 } as const;
-const SUB_OUT_WEIGHT = { GK: 0, DEF: 0.8, MID: 1.4, FWD: 1.8 } as const;
 
 /** Poids d'un événement dans le momentum (dérivé, purement descriptif). */
 const MOMENTUM_WEIGHT: Partial<Record<SimEventType, number>> = { goal: 2.5, big_chance: 1.6, save: 1.4, shot: 1, corner: 0.6 };
@@ -207,6 +209,7 @@ export const dixonColesEngine: SimulationEngine = {
 
     // 4 et 5. Squelette des événements : (instant, équipe, nature).
     const slots: Slot[] = [];
+    const subRng = new Rng(deriveSeed(seed, SUBSTITUTION_SEED_SALT));
     const anytime = () => rng.range(0.05, duration - 0.05);
     for (const side of SIDES) {
       const opp = other(side);
@@ -228,16 +231,9 @@ export const dixonColesEngine: SimulationEngine = {
       for (let i = 0; i < disallowed; i++) slots.push({ t: rng.int(1, duration - 2) + rng.range(0.05, 0.35), side, kind: "disallowed" });
       if (red[side] !== null) slots.push({ t: red[side]!, side, kind: "red" });
 
-      // Remplacements : 3 à 5 par équipe, groupés sur 2 ou 3 fenêtres en seconde période.
-      if (teams[side].bench.length > 0) {
-        const windows = rng.shuffle(SUBSTITUTION_MINUTES).slice(0, rng.int(2, 3));
-        let remaining = Math.min(rng.int(3, 5), teams[side].bench.length);
-        windows.forEach((minute, w) => {
-          const n = w === windows.length - 1 ? remaining : Math.min(remaining, rng.int(1, 2));
-          remaining -= n;
-          for (let i = 0; i < n; i++) slots.push({ t: halfTimeAt + (minute - 45) - 0.5 + i * 0.01, side, kind: "substitution" });
-        });
-      }
+      planSubstitutions(subRng, teams[side].bench.length).forEach((minute, i) => {
+        slots.push({ t: halfTimeAt + (minute - 45) - 0.5 + i * 0.01, side, kind: "substitution" });
+      });
     }
     slots.sort((a, b) => a.t - b.t);
 
@@ -245,6 +241,7 @@ export const dixonColesEngine: SimulationEngine = {
     const onPitch: Record<Side, SimPlayer[]> = { home: [...teams.home.starters], away: [...teams.away.starters] };
     const bench: Record<Side, SimPlayer[]> = { home: [...teams.home.bench], away: [...teams.away.bench] };
     const booked = new Set<string>();
+    const enteredIds = new Set<string>();
     const score = { home: 0, away: 0 };
     let scoreAtHalfTime = { home: 0, away: 0 };
     let halfTimeSeen = false;
@@ -346,16 +343,19 @@ export const dixonColesEngine: SimulationEngine = {
           break;
         }
         case "substitution": {
-          const out = rng.weighted(outfield(side), (pl) => SUB_OUT_WEIGHT[pl.position]);
-          if (!out || bench[side].length === 0) break;
-          const samePosition = bench[side].filter((pl) => pl.position === out.position);
-          const pool = samePosition.length ? samePosition : bench[side].filter((pl) => pl.position !== "GK");
-          // Les remplaçants les plus utilisés cette saison entrent en priorité.
-          const incoming = rng.weighted(pool, (pl) => 1 + (pl.seasonAppearances ?? 0));
-          if (!incoming) break;
+          const change = chooseSubstitution(subRng, {
+            onPitch: onPitch[side],
+            bench: bench[side],
+            enteredIds,
+            minute: clock(t).minute,
+            lead: score[side] - score[opp],
+          });
+          if (!change) break;
+          const { out, incoming } = change;
+          enteredIds.add(incoming.id);
           bench[side] = bench[side].filter((pl) => pl.id !== incoming.id);
           onPitch[side] = onPitch[side].map((pl) => (pl.id === out.id ? incoming : pl));
-          push(t, "substitution", side, 1, commentary(rng, "substitution", { team: teams[side].name, in: incoming.shortName, out: out.shortName }), {
+          push(t, "substitution", side, 1, commentary(subRng, "substitution", { team: teams[side].name, in: incoming.shortName, out: out.shortName }), {
             playerId: incoming.id,
             secondaryPlayerId: out.id,
           });
