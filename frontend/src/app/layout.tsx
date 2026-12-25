@@ -1,32 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Big_Shoulders, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/src/components/ui/ThemeProvider";
 import { AppProviders } from "@/src/components/auth/AppProviders";
 import { BRAND_COLORS, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/src/lib/site";
+import { fontVariables } from "./fonts";
 import "./globals.css";
-
-const display = Big_Shoulders({
-  weight: ["700", "800", "900"],
-  subsets: ["latin"],
-  variable: "--font-display-face",
-  display: "swap",
-  adjustFontFallback: false,
-});
-
-const mono = JetBrains_Mono({
-  weight: ["400", "500", "700"],
-  subsets: ["latin"],
-  variable: "--font-mono-face",
-  display: "swap",
-});
-
-const serif = Instrument_Serif({
-  weight: "400",
-  style: ["italic", "normal"],
-  subsets: ["latin"],
-  variable: "--font-serif-face",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -66,7 +43,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="fr" suppressHydrationWarning>
-      <body className={`${display.variable} ${mono.variable} ${serif.variable} antialiased`}>
+      <body className={`${fontVariables} antialiased`}>
         <ThemeProvider>
           <AppProviders>{children}</AppProviders>
         </ThemeProvider>
