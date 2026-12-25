@@ -38,6 +38,8 @@ Commandes :
 ```bash
 bun run model:ingest     # historique football-data.co.uk (ponctuel, à relancer environ une fois par mois)
 bun run model:backtest   # backtest de référence, choisit les hyperparamètres (≈ 2 min)
+bun run model:favorites  # gros favoris : calibration et corrections, réglages rechoisis chaque saison (≈ 1 min 20)
+bun run model:promoted   # promus : gain maximal d'une note d'entrée propre à chaque club (≈ 35 s)
 bun run model:fit        # régénère la copie de référence des paramètres (ajouter -- --db pour écrire en base)
 bun run model:prospective  # évaluation prospective : journal joint aux résultats et aux cotes de clôture
 bun run model:check-log    # contrôles du journal prospectif sur un Postgres embarqué
@@ -483,3 +485,37 @@ Aucune base réelle n'a été touchée, et la migration n'a pas été appliquée
 
 Non testé de bout en bout : le code de sortie du processus de synchro lui-même, qui demande une base et les
 API externes. Le contrôle vérifie que l'erreur de journal est levée et que la synchro la compte comme un échec.
+
+---
+
+## 14. Gros favoris et promus : deux questions tranchées (25 décembre 2026)
+
+**Le modèle ne change pas** : ni réglage, ni version, ni prédiction consignée. Tables complètes :
+[gros favoris](simulation-favoris-resultats.md), [promus](simulation-promus-resultats.md).
+
+### Gros favoris (`bun run model:favorites`)
+
+Les 68 cas du § 4 deviennent 329 : 3 187 matchs testés, de 2017-18 à 2026-27, parmi les 4 327 du dépôt. Les trois
+premières saisons rodent l'Elo et ouvrent le réglage. Réglages et corrections sont rechoisis avant chaque saison
+sur les seules saisons précédentes.
+
+- Au-dessus de 70 %, le modèle annonce 78,2 % et observe 73,6 % : −4,6 points [−9,5 ; +0,1]. L'écart est plus
+  petit que les 9 points du § 4. Un surcroît de confiance reste probable, mais il n'est pas démontré selon la règle fixée
+  avant le calcul. Avec des blocs d'une saison (10 blocs seulement), l'intervalle exclut zéro : [−8,2 ; −0,7].
+- Aucune des deux corrections essayées n'améliore les prédictions. Δlog-loss : puissance +0,0005
+  [−0,0005 ; +0,0015], favoris seuls +0,0004 [−0,0002 ; +0,0009]. **Non retenues.**
+
+### Promus (`bun run model:promoted`)
+
+- L'écart avec les cotes est de 0,0081 avec un promu (258 matchs) et de 0,0045 sans. La différence entre les deux,
+  +0,0036 [−0,0042 ; +0,0108], n'est pas démontrée.
+- Aucune note de Ligue 2 n'a été testée. À la place, on a donné au modèle des notes qui trichent, tirées de la saison
+  testée. Avec le niveau de fin de saison, ΔRPS = −0,0024 [−0,0052 ; +0,0003] ; avec la meilleure note a
+  posteriori de chaque club, −0,0031 [−0,0096 ; +0,0036]. Même ainsi, le gain de RPS n'est pas démontrable sur ces
+  258 matchs. (Le log-loss, lui, exclut de peu zéro dans le premier cas : −0,0082 [−0,0162 ; −0,0003].)
+- Une note de Ligue 2, qui ignore la suite, ferait en principe moins bien. **Idée non adoptée, rien n'a été téléchargé.**
+
+Source envisagée, lue le 25 décembre 2026 : football-data.co.uk propose la Ligue 2 (`F2.csv`), gratuitement et sans
+limite de téléchargement écrite. Sa page de données réserve l'usage aux particuliers et exclut les produits
+commerciaux ou d'entraînement utilisant robots ou IA. **Cette restriction concerne aussi l'historique de Ligue 1 déjà
+dans le dépôt : à vérifier avec le site avant la mise en ligne.**

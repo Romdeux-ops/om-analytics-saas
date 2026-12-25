@@ -10,147 +10,61 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import historyFile from "../data/ligue1-history.json";
-import type { EloRun } from "../src/elo";
-import { fitDixonColes, matchLogRates, type FitConfig, type FitResult } from "../src/fit";
-import { gridOutcome, predictiveGrid, scoreGrid, type ScoreGrid } from "../src/grid";
-import { decodeHistory, oddsPower, oddsProportional, seasonLabel, seasonTeams, type HistoryFile } from "../src/history";
-import { asTriple, brier, logLoss, outcomeOf, rps, scoreLogLoss } from "../src/metrics";
-import { ELO_BASE, eloPrior, fitEloGoalModel, runElo, toModelMatches, type EloGoalModel } from "../src/model";
+import type { FitResult } from "../src/fit";
+import { gridOutcome, scoreGrid } from "../src/grid";
+import { decodeHistory, seasonLabel, type HistoryFile } from "../src/history";
+import { asTriple } from "../src/metrics";
+import {
+  BOOTSTRAP,
+  ELO_K_GRID,
+  HALF_LIFE_GRID,
+  PROMOTED_GRID,
+  SIGMA_GRID,
+  WINDOW_DAYS,
+  ci,
+  createDataset,
+  createReport,
+  f4,
+  halfLifeLabel,
+  indicesOf,
+  lossDifference,
+  makeElo,
+  mapPreds,
+  meanLoss,
+  pct,
+  powerTransform,
+  predictDixonColes,
+  predictElo,
+  predictOdds,
+  viewUntil,
+  type DcOptions,
+  type Metric,
+  type Preds,
+} from "./evaluation";
 
 const history = decodeHistory(historyFile as unknown as HistoryFile);
-const matches = toModelMatches(history);
-const teamsBySeason = seasonTeams(history);
-const seasons = Object.keys(teamsBySeason).sort();
-const BURN_IN = seasons[0];
+const data = createDataset(history);
+const { matches, seasons, outcome, playedBefore, withPromoted } = data;
+const N = matches.length;
 const CURRENT = seasons[seasons.length - 1];
 const VALIDATION = ["1819", "1920", "2021", "2122", "2223"];
 const TEST = ["2324", "2425", "2526"];
-const WINDOW_DAYS = 1500;
-const BOOTSTRAP = 2000;
-
-// ------------------------------------------------------------------ contexte par match
-const N = matches.length;
-const outcome = matches.map((m) => outcomeOf(m.hg, m.ag));
-const playedBefore = new Array<number>(N);
-const withPromoted = new Array<boolean>(N);
-const block = new Array<number>(N);
-{
-  const count = new Map<string, number>();
-  let season = "";
-  let lastDay = -99;
-  let blockId = -1;
-  matches.forEach((m, i) => {
-    if (m.season !== season) {
-      season = m.season;
-      count.clear();
-      lastDay = -99;
-    }
-    const h = count.get(m.home) ?? 0;
-    const a = count.get(m.away) ?? 0;
-    playedBefore[i] = Math.min(h, a);
-    count.set(m.home, h + 1);
-    count.set(m.away, a + 1);
-    const previous = seasons[seasons.indexOf(season) - 1];
-    withPromoted[i] = !!previous && (!teamsBySeason[previous].includes(m.home) || !teamsBySeason[previous].includes(m.away));
-    // Une « journée » = matchs séparés de moins de deux jours du précédent.
-    if (m.day - lastDay >= 2) blockId++;
-    lastDay = m.day;
-    block[i] = blockId;
-  });
-}
-const firstDay = Object.fromEntries(seasons.map((s) => [s, matches.find((m) => m.season === s)!.day]));
 
 /**
  * Garde-fou contre la fuite du test vers le réglage. Pendant le choix des hyperparamètres, tout ce qui
- * ajuste ou prédit ne voit que `visible` : les matchs joués jusqu'au dernier jour de la validation.
+ * ajuste ou prédit ne voit que `view` : les matchs joués jusqu'au dernier jour de la validation.
  * Les saisons de test n'existent pas pour le code de réglage, et toute tentative d'y accéder lève une erreur.
  */
 const lastValidationDay = Math.max(...matches.filter((m) => VALIDATION.includes(m.season)).map((m) => m.day));
 const firstTestDay = Math.min(...matches.filter((m) => TEST.includes(m.season)).map((m) => m.day));
 if (lastValidationDay >= firstTestDay) throw new Error("Les saisons de validation doivent précéder entièrement les saisons de test.");
-const tuningMatches = matches.filter((m) => m.day <= lastValidationDay);
-const tuningTeams = Object.fromEntries(Object.entries(teamsBySeason).filter(([s]) => firstDay[s] <= lastValidationDay));
-let visible: typeof matches = tuningMatches;
-let visibleTeams: typeof teamsBySeason = tuningTeams;
+let view = viewUntil(data, lastValidationDay);
+const tuningCount = view.matches.length;
 let testOpened = false;
-const guard = (i: number) => {
-  if (i >= visible.length) throw new Error(`Fuite : accès au match ${i} (${matches[i].season}) pendant le réglage.`);
-};
-const indicesOf = (list: readonly string[]) => matches.map((m, i) => (list.includes(m.season) ? i : -1)).filter((i) => i >= 0);
+const mean = (preds: Preds, idx: readonly number[], metric: Metric) => meanLoss(view, preds, idx, metric);
+const difference = (a: Preds, b: Preds, idx: readonly number[], metric: Metric) => lossDifference(view, a, b, idx, metric);
 
 // ------------------------------------------------------------------ prédictions
-interface Pred {
-  p: [number, number, number];
-  grid?: ScoreGrid;
-}
-type Preds = (Pred | undefined)[];
-
-interface EloContext {
-  k: number;
-  promoted: number;
-  run: EloRun;
-  goals: Record<string, EloGoalModel>;
-}
-
-function makeElo(k: number, promoted: number): EloContext {
-  const run = runElo(visible, visibleTeams, { ...ELO_BASE, k, promotedRating: promoted });
-  const known = Object.keys(visibleTeams).sort();
-  const goals = Object.fromEntries(known.slice(1).map((s) => [s, fitEloGoalModel(visible, run, firstDay[s], BURN_IN)]));
-  return { k, promoted, run, goals };
-}
-
-function predictElo(ctx: EloContext, idx: readonly number[]): Preds {
-  const out: Preds = new Array(N);
-  for (const i of idx) {
-    guard(i);
-    const g = ctx.goals[matches[i].season];
-    const x = (ctx.run.pre[i].home - ctx.run.pre[i].away) / 400;
-    const grid = scoreGrid(Math.exp(g.home + g.beta * x), Math.exp(g.away - g.beta * x));
-    out[i] = { p: asTriple(gridOutcome(grid)), grid };
-  }
-  return out;
-}
-
-interface DcOptions extends Partial<FitConfig> {
-  halfLifeDays: number;
-  sigma: number;
-  eloPrior: boolean;
-}
-
-function predictDixonColes(ctx: EloContext, idx: readonly number[], opts: DcOptions): { plugin: Preds; predictive: Preds; last?: FitResult } {
-  const plugin: Preds = new Array(N);
-  const predictive: Preds = new Array(N);
-  const { eloPrior: useElo, ...overrides } = opts;
-  const cfg: FitConfig = { windowDays: WINDOW_DAYS, rho: true, covidGamma: true, ...overrides };
-  let fit: FitResult | undefined;
-  let day = -1;
-  let season = "";
-  for (const i of idx) {
-    guard(i);
-    const m = matches[i];
-    if (m.season !== season) {
-      season = m.season;
-      fit = undefined;
-    }
-    if (m.day !== day) {
-      day = m.day;
-      const prior = useElo
-        ? eloPrior(ctx.run.snapshots.get(day)!, teamsBySeason[season], ctx.goals[season].beta, ELO_BASE.initialRating)
-        : { att: {}, def: {} };
-      fit = fitDixonColes(visible, day, cfg, prior, teamsBySeason[season], fit);
-    }
-    const r = matchLogRates(fit!, m.home, m.away, { covid: cfg.covidGamma && m.covid });
-    const rest = fit!.rest;
-    const logHome = r.logHome + (cfg.restEffect && m.shortRestHome ? rest : 0);
-    const logAway = r.logAway + (cfg.restEffect && m.shortRestAway ? rest : 0);
-    const g1 = scoreGrid(Math.exp(logHome), Math.exp(logAway), fit!.rho);
-    const g2 = predictiveGrid(logHome, r.sdHome, logAway, r.sdAway, fit!.rho);
-    plugin[i] = { p: asTriple(gridOutcome(g1)), grid: g1 };
-    predictive[i] = { p: asTriple(gridOutcome(g2)), grid: g2 };
-  }
-  return { plugin, predictive, last: fit };
-}
-
 function predictBaseRates(idx: readonly number[]): Preds {
   const out: Preds = new Array(N);
   for (const i of idx) {
@@ -188,101 +102,16 @@ function predictLegacy(idx: readonly number[]): Preds {
   return out;
 }
 
-function predictOdds(idx: readonly number[], method: "proportional" | "power"): Preds {
-  const out: Preds = new Array(N);
-  for (const i of idx) {
-    const o = history[i].odds;
-    if (o) out[i] = { p: method === "power" ? oddsPower(o) : oddsProportional(o) };
-  }
-  return out;
-}
+const recalibrate = (preds: Preds, k: number) => mapPreds(preds, (p) => powerTransform(p, k));
 
-function recalibrate(preds: Preds, k: number): Preds {
-  return preds.map((pr) => {
-    if (!pr) return pr;
-    const q = pr.p.map((x) => x ** k);
-    const s = q[0] + q[1] + q[2];
-    return { p: [q[0] / s, q[1] / s, q[2] / s] as [number, number, number] };
-  });
-}
-
-// ------------------------------------------------------------------ mesures
-type Metric = "rps" | "logloss" | "brier" | "score";
-function loss(pr: Pred, i: number, metric: Metric): number {
-  guard(i);
-  if (metric === "rps") return rps(pr.p, outcome[i]);
-  if (metric === "logloss") return logLoss(pr.p, outcome[i]);
-  if (metric === "brier") return brier(pr.p, outcome[i]);
-  return pr.grid ? scoreLogLoss(pr.grid, matches[i].hg, matches[i].ag) : NaN;
-}
-function mean(preds: Preds, idx: readonly number[], metric: Metric): number {
-  let s = 0;
-  for (const i of idx) s += loss(preds[i]!, i, metric);
-  return s / idx.length;
-}
-
-function mulberry(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Différence moyenne de perte (a − b) et intervalle à 95 % par bootstrap apparié par blocs de journées. */
-function difference(a: Preds, b: Preds, idx: readonly number[], metric: Metric) {
-  const sums = new Map<number, [number, number]>();
-  for (const i of idx) {
-    const d = loss(a[i]!, i, metric) - loss(b[i]!, i, metric);
-    const cell = sums.get(block[i]) ?? [0, 0];
-    cell[0] += d;
-    cell[1] += 1;
-    sums.set(block[i], cell);
-  }
-  const blocks = [...sums.values()];
-  const total = blocks.reduce((s, c) => s + c[0], 0);
-  const count = blocks.reduce((s, c) => s + c[1], 0);
-  const random = mulberry(20261114);
-  const draws: number[] = [];
-  for (let b = 0; b < BOOTSTRAP; b++) {
-    let s = 0;
-    let n = 0;
-    for (let k = 0; k < blocks.length; k++) {
-      const cell = blocks[Math.floor(random() * blocks.length)];
-      s += cell[0];
-      n += cell[1];
-    }
-    draws.push(s / n);
-  }
-  draws.sort((x, y) => x - y);
-  return { mean: total / count, lo: draws[Math.floor(0.025 * BOOTSTRAP)], hi: draws[Math.floor(0.975 * BOOTSTRAP)], blocks: blocks.length };
-}
-
-const f4 = (x: number) => (Number.isNaN(x) ? "—" : x.toFixed(4).replace(".", ","));
-const signed = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(4).replace(".", ",")}`;
-const ci = (d: { mean: number; lo: number; hi: number }) => `${signed(d.mean)} [${signed(d.lo)} ; ${signed(d.hi)}]`;
-const pct = (x: number) => (100 * x).toFixed(1).replace(".", ",");
-
-const out: string[] = [];
-const say = (line = "") => {
-  out.push(line);
-  console.log(line);
-};
-function table(header: string[], rows: string[][]) {
-  say(`| ${header.join(" | ")} |`);
-  say(`|${header.map(() => "---").join("|")}|`);
-  for (const row of rows) say(`| ${row.join(" | ")} |`);
-  say();
-}
+const report = createReport();
+const { say, table } = report;
 
 // ------------------------------------------------------------------ 1. réglages sur la validation
 const started = Date.now();
-const validationIdx = indicesOf(VALIDATION);
-const testIdx = indicesOf(TEST);
-const currentIdx = indicesOf([CURRENT]);
+const validationIdx = indicesOf(data, VALIDATION);
+const testIdx = indicesOf(data, TEST);
+const currentIdx = indicesOf(data, [CURRENT]);
 
 say("# Backtest de référence — résultats bruts");
 say();
@@ -296,15 +125,15 @@ say();
 
 say("## 1. Réglage de l'Elo interne (validation)");
 say();
-let elo = makeElo(20, 1450);
+let elo = makeElo(view, 20, 1450);
 {
   let best = Infinity;
   const rows: string[][] = [];
-  for (const k of [10, 15, 20, 30]) {
+  for (const k of ELO_K_GRID) {
     const row = [`K = ${k}`];
-    for (const promoted of [1350, 1400, 1450, 1500]) {
-      const ctx = makeElo(k, promoted);
-      const v = mean(predictElo(ctx, validationIdx), validationIdx, "rps");
+    for (const promoted of PROMOTED_GRID) {
+      const ctx = makeElo(view, k, promoted);
+      const v = mean(predictElo(view, ctx, validationIdx), validationIdx, "rps");
       row.push(f4(v));
       if (v < best) {
         best = v;
@@ -320,15 +149,13 @@ let elo = makeElo(20, 1450);
 
 say("## 2. Réglage de Dixon-Coles (validation, moyenne prédictive)");
 say();
-const HALF_LIVES = [365, 730, Infinity];
-const hlLabel = (h: number) => (h === Infinity ? "aucune" : `${h} j`);
 function tune(useElo: boolean, sigmas: number[]) {
   let best = { halfLifeDays: 730, sigma: sigmas[0], rps: Infinity };
   const rows: string[][] = [];
-  for (const halfLifeDays of HALF_LIVES) {
-    const row = [hlLabel(halfLifeDays)];
+  for (const halfLifeDays of HALF_LIFE_GRID) {
+    const row = [halfLifeLabel(halfLifeDays)];
     for (const sigma of sigmas) {
-      const pr = predictDixonColes(elo, validationIdx, { halfLifeDays, sigma, eloPrior: useElo }).predictive;
+      const pr = predictDixonColes(view, elo, validationIdx, { halfLifeDays, sigma, eloPrior: useElo }).predictive;
       const v = mean(pr, validationIdx, "rps");
       row.push(`${f4(v)} / ${f4(mean(pr, validationIdx, "logloss"))} / ${f4(mean(pr, validationIdx, "score"))}`);
       if (v < best.rps) best = { halfLifeDays, sigma, rps: v };
@@ -340,18 +167,18 @@ function tune(useElo: boolean, sigmas: number[]) {
 }
 say("A priori Elo — RPS / log-loss / log-perte du score exact :");
 say();
-const chosen = tune(true, [0.06, 0.1, 0.15, 0.25, 0.4]);
+const chosen = tune(true, SIGMA_GRID);
 say("A priori à moyenne unique (sans Elo) :");
 say();
 const chosenFlat = tune(false, [0.25, 0.4, 1.5]);
-say(`Retenu avec a priori Elo : demi-vie ${hlLabel(chosen.halfLifeDays)}, σ = ${chosen.sigma}. Sans Elo : demi-vie ${hlLabel(chosenFlat.halfLifeDays)}, σ = ${chosenFlat.sigma}.`);
+say(`Retenu avec a priori Elo : demi-vie ${halfLifeLabel(chosen.halfLifeDays)}, σ = ${chosen.sigma}. Sans Elo : demi-vie ${halfLifeLabel(chosenFlat.halfLifeDays)}, σ = ${chosenFlat.sigma}.`);
 say(`Critère de choix : RPS de validation le plus bas (déclaré avant le test).`);
 say();
 
 const reference: DcOptions = { halfLifeDays: chosen.halfLifeDays, sigma: chosen.sigma, eloPrior: true };
 
 // Recalibrage par puissance, appris sur la validation.
-const validationRef = predictDixonColes(elo, validationIdx, reference).predictive;
+const validationRef = predictDixonColes(view, elo, validationIdx, reference).predictive;
 let power = 1;
 {
   let best = Infinity;
@@ -368,17 +195,16 @@ let power = 1;
 const frozen = { ...reference, eloK: elo.k, promoted: elo.promoted, flat: { ...chosenFlat }, power };
 say("## 2 bis. Étanchéité entre réglage et test");
 say();
-say(`- Dernier match visible pendant le réglage : ${history[tuningMatches.length - 1].date} (${tuningMatches.length} matchs). Premier match du test : ${history[tuningMatches.length].date}.`);
+say(`- Dernier match visible pendant le réglage : ${history[tuningCount - 1].date} (${tuningCount} matchs). Premier match du test : ${history[tuningCount].date}.`);
 say("- Pendant le réglage, l'Elo, la pente Elo → buts, les ajustements et le recalibrage ne reçoivent que ces matchs : les saisons de test ne sont pas chargées dans le jeu de données visible, et le script s'arrête sur toute tentative d'accès.");
-say(`- Réglages gelés avant l'ouverture du test : K = ${frozen.eloK}, promu = ${frozen.promoted}, demi-vie = ${hlLabel(frozen.halfLifeDays)}, σ = ${frozen.sigma}, puissance de recalibrage = ${frozen.power}.`);
+say(`- Réglages gelés avant l'ouverture du test : K = ${frozen.eloK}, promu = ${frozen.promoted}, demi-vie = ${halfLifeLabel(frozen.halfLifeDays)}, σ = ${frozen.sigma}, puissance de recalibrage = ${frozen.power}.`);
 say("- Les grilles de valeurs candidates et les constantes non réglées (fenêtre de 1 500 jours, avantage du domicile de l'Elo à 60 points, a priori à huis clos) sont fixées dans le code, pas choisies sur le test.");
 say();
 if (testOpened) throw new Error("Le test ne doit être ouvert qu'une fois.");
 testOpened = true;
-visible = matches;
-visibleTeams = teamsBySeason;
+view = viewUntil(data);
 // L'Elo est recalculé sur l'historique complet avec les réglages gelés (il reste séquentiel : une note d'avant-match ne voit que le passé).
-elo = makeElo(frozen.eloK, frozen.promoted);
+elo = makeElo(view, frozen.eloK, frozen.promoted);
 
 // ------------------------------------------------------------------ 2. évaluation
 interface Evaluation {
@@ -392,16 +218,16 @@ interface Evaluation {
 function evaluate(title: string, idx: readonly number[], full: boolean): Evaluation {
   say(`## ${title}`);
   say();
-  const ref = predictDixonColes(elo, idx, reference);
+  const ref = predictDixonColes(view, elo, idx, reference);
   const E = ref.predictive;
-  const B = predictElo(elo, idx);
+  const B = predictElo(view, elo, idx);
   const models: [string, Preds][] = [
     ["(1) Fréquences de base", predictBaseRates(idx)],
     ["(3) Ancien modèle (classement + double Poisson)", predictLegacy(idx)],
     ["(2) B. Elo → λ", B],
     ["**E. Dixon-Coles + a priori Elo (moyenne prédictive)**", E],
-    ["(4) Cotes de clôture, normalisation proportionnelle", predictOdds(idx, "proportional")],
-    ["(4 bis) Cotes de clôture, méthode de la puissance", predictOdds(idx, "power")],
+    ["(4) Cotes de clôture, normalisation proportionnelle", predictOdds(data, idx, "proportional")],
+    ["(4 bis) Cotes de clôture, méthode de la puissance", predictOdds(data, idx, "power")],
   ];
   table(
     ["Modèle", "RPS", "Log-loss", "Brier", "Log-perte score exact", "ΔRPS contre E [IC 95 %]", "Δlog-loss contre E [IC 95 %]"],
@@ -443,7 +269,7 @@ function evaluate(title: string, idx: readonly number[], full: boolean): Evaluat
   say();
   const legacy = models[1][1];
   const odds = models[4][1];
-  const flat = predictDixonColes(elo, idx, { halfLifeDays: chosenFlat.halfLifeDays, sigma: chosenFlat.sigma, eloPrior: false }).predictive;
+  const flat = predictDixonColes(view, elo, idx, { halfLifeDays: chosenFlat.halfLifeDays, sigma: chosenFlat.sigma, eloPrior: false }).predictive;
   const slices: [string, (i: number) => boolean][] = [
     ["J1 à J5", (i) => playedBefore[i] < 5],
     ["J6 à J11", (i) => playedBefore[i] >= 5 && playedBefore[i] < 11],
@@ -493,7 +319,7 @@ function evaluate(title: string, idx: readonly number[], full: boolean): Evaluat
   say();
   say("Δ = perte de la variante − perte de E. Positif : le composant de E est utile. « Démontré » : l'intervalle à 95 % du ΔRPS exclut zéro.");
   say();
-  const run = (o: Partial<DcOptions>) => predictDixonColes(elo, idx, { ...reference, ...o });
+  const run = (o: Partial<DcOptions>) => predictDixonColes(view, elo, idx, { ...reference, ...o });
   const variants: [string, string, Preds][] = [
     ["Historique multi-saisons", "ancien modèle, saison en cours seule", legacy],
     ["Avantage du domicile", "mis à zéro", run({ fixedHomeLog: 0 }).predictive],
@@ -540,10 +366,10 @@ const current = evaluate(`4. Saison en cours ${seasonLabel(CURRENT)} (partielle,
 say("## 5. Avantage du domicile et huis clos (validation)");
 say();
 {
-  const covidIdx = indicesOf(["2021"]);
-  const after = indicesOf(["2122", "2223"]);
-  const separate = predictDixonColes(elo, [...covidIdx, ...after], reference).predictive;
-  const single = predictDixonColes(elo, [...covidIdx, ...after], { ...reference, covidGamma: false }).predictive;
+  const covidIdx = indicesOf(data, ["2021"]);
+  const after = indicesOf(data, ["2122", "2223"]);
+  const separate = predictDixonColes(view, elo, [...covidIdx, ...after], reference).predictive;
+  const single = predictDixonColes(view, elo, [...covidIdx, ...after], { ...reference, covidGamma: false }).predictive;
   table(
     ["Saisons", "RPS γ séparé", "RPS γ unique", "Δ (unique − séparé) [IC 95 %]"],
     [["2020-21", covidIdx], ["2021-22 et 2022-23", after]].map(([name, idx]) => [
@@ -566,7 +392,7 @@ say();
 say(`Durée du backtest : ${((Date.now() - started) / 1000).toFixed(0)} s.`);
 
 const root = join(import.meta.dir, "..", "..", "..");
-writeFileSync(join(root, "docs", "simulation-backtest-resultats.md"), `${out.join("\n")}\n`);
+writeFileSync(join(root, "docs", "simulation-backtest-resultats.md"), report.markdown());
 writeFileSync(
   join(import.meta.dir, "..", "data", "backtest-summary.json"),
   `${JSON.stringify(
