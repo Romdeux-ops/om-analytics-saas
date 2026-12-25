@@ -22,7 +22,7 @@ import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import type { MatchCommunityData } from "@/src/lib/predictions/types";
 import { simulationLock } from "@/src/components/presentation/simulation-lock";
 import { cn } from "@/src/lib/ui/cn";
-import { shortTeamName } from "@/src/lib/ui/teams";
+import { fullTeamName, shortTeamName } from "@/src/lib/ui/teams";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 
 export type MatchViewTab = "presentation" | "simulation" | "notes";
@@ -99,6 +99,10 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
 
   return (
     <div className="w-full space-y-10">
+      <h1 className="sr-only">
+        {fullTeamName(match.home_team_name)} – {fullTeamName(match.away_team_name)}
+      </h1>
+
       {/* Match à venir qui n'est pas le prochain : pourquoi il ne se simule pas */}
       {phase === "before" && !data.isNextMatch && <LockBanner data={data} />}
 

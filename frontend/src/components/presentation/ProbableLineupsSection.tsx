@@ -11,7 +11,7 @@ import type { MatchPresentationData } from "@/src/lib/data/match-presentation";
 import { cn } from "@/src/lib/ui/cn";
 import { shortTeamName } from "@/src/lib/ui/teams";
 import type { AbsenceReason, Formation, LineupSlot, MatchLineups, ProbableLineup, RosterPlayer } from "@/src/lib/types/lineup";
-import { buildProbableLineup } from "@/src/lib/data/lineup";
+import { availablePlayersOf, squadOf, staffLineups, withFormation, withStaffLineup } from "@/src/lib/lineup/edit";
 import { PlayerPickerModal } from "@/src/components/presentation/PlayerPickerModal";
 import { DeclareAbsenceModal } from "@/src/components/presentation/DeclareAbsenceModal";
 import { saveMatchLineupAction, resetMatchLineupAction } from "@/src/app/actions/match";
@@ -78,48 +78,23 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
     return editingTeam === "home" ? lineups.home : lineups.away;
   }, [lineups, editingTeam]);
 
-  // Tous les joueurs du club pour le modal
-  const allTeamPlayers: RosterPlayer[] = useMemo(() => {
-    if (!activeEditingLineup) return [];
-    const starters = activeEditingLineup.starters.map((s) => s.player);
-    const bench = activeEditingLineup.substitutes;
-    const extra = activeEditingLineup.allSquadPlayers ?? [];
-    const unavailable = (activeEditingLineup.unavailable ?? []).map((u) => u.player);
-
-    const map = new Map<string, RosterPlayer>();
-    for (const p of [...starters, ...bench, ...extra, ...unavailable]) {
-      if (!map.has(p.id)) map.set(p.id, p);
-    }
-    return Array.from(map.values());
-  }, [activeEditingLineup]);
-
   const currentSelectedSlot: LineupSlot | null = useMemo(() => {
     if (selectedSlotIndex === null || !activeEditingLineup) return null;
     return activeEditingLineup.starters[selectedSlotIndex] ?? null;
   }, [selectedSlotIndex, activeEditingLineup]);
 
+  function applyEdit(teamKey: "home" | "away", edited: ProbableLineup) {
+    if (!lineups) return;
+    onLineupsChange?.(withStaffLineup(lineups, teamKey, edited));
+    setIsDirty(true);
+  }
+
   // 1. Changement de formation tactique (ex: 4-3-3 vers 4-2-3-1 ou 4-4-2)
   function handleFormationChange(newFormation: Formation) {
     if (!lineups) return;
-    const teamKey = editingTeam;
-    const currentTeamLineup = lineups[teamKey];
-    if (currentTeamLineup.formation === newFormation) return;
-
-    const rebuilt = buildProbableLineup(allTeamPlayers, newFormation);
-
-    const updatedLineups: MatchLineups = {
-      ...lineups,
-      [teamKey]: {
-        ...currentTeamLineup,
-        formation: newFormation,
-        starters: rebuilt.starters,
-        substitutes: rebuilt.substitutes,
-        allSquadPlayers: allTeamPlayers,
-      },
-    };
-
-    onLineupsChange?.(updatedLineups);
-    setIsDirty(true);
+    const current = lineups[editingTeam];
+    if (current.formation === newFormation) return;
+    applyEdit(editingTeam, withFormation(current, newFormation));
   }
 
   // 2. Choix d'un joueur pour un poste titulaire
@@ -161,17 +136,11 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
       }
     }
 
-    const updatedLineups: MatchLineups = {
-      ...lineups,
-      [teamKey]: {
-        ...activeEditingLineup,
-        starters: currentStarters,
-        substitutes: currentSubs,
-      },
-    };
-
-    onLineupsChange?.(updatedLineups);
-    setIsDirty(true);
+    applyEdit(teamKey, {
+      ...activeEditingLineup,
+      starters: currentStarters,
+      substitutes: currentSubs,
+    });
   }
 
   // 3. Déclarer un joueur blessé ou suspendu (retiré du banc ou des titulaires)
@@ -208,18 +177,12 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
     const newUnavailable = prevUnavailable.filter((u) => u.player.id !== player.id);
     newUnavailable.push({ player, reason, source: "staff", asOf: new Date().toISOString() });
 
-    const updatedLineups: MatchLineups = {
-      ...lineups,
-      [teamKey]: {
-        ...currentTeamLineup,
-        starters,
-        substitutes: subs,
-        unavailable: newUnavailable,
-      },
-    };
-
-    onLineupsChange?.(updatedLineups);
-    setIsDirty(true);
+    applyEdit(teamKey, {
+      ...currentTeamLineup,
+      starters,
+      substitutes: subs,
+      unavailable: newUnavailable,
+    });
   }
 
   // 4. Rétablir un joueur (le retirer des indisponibles et le remettre sur le banc)
@@ -233,17 +196,11 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
     const remainingUnavailable = prevUnavailable.filter((u) => u.player.id !== playerId);
     const updatedSubs = [target.player, ...currentTeamLineup.substitutes];
 
-    const updatedLineups: MatchLineups = {
-      ...lineups,
-      [teamKey]: {
-        ...currentTeamLineup,
-        substitutes: updatedSubs,
-        unavailable: remainingUnavailable,
-      },
-    };
-
-    onLineupsChange?.(updatedLineups);
-    setIsDirty(true);
+    applyEdit(teamKey, {
+      ...currentTeamLineup,
+      substitutes: updatedSubs,
+      unavailable: remainingUnavailable,
+    });
   }
 
   // 5. Basculer entre Blessé et Suspendu
@@ -262,16 +219,10 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
       };
     });
 
-    const updatedLineups: MatchLineups = {
-      ...lineups,
-      [teamKey]: {
-        ...currentTeamLineup,
-        unavailable: updatedUnavailable,
-      },
-    };
-
-    onLineupsChange?.(updatedLineups);
-    setIsDirty(true);
+    applyEdit(teamKey, {
+      ...currentTeamLineup,
+      unavailable: updatedUnavailable,
+    });
   }
 
   // 3. Sauvegarde sur le serveur / base de données
@@ -280,7 +231,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
     setIsSaving(true);
     setError(null);
 
-    const res = await saveMatchLineupAction(matchId, lineups);
+    const res = await saveMatchLineupAction(matchId, staffLineups(lineups));
     setIsSaving(false);
 
     if (!res.ok) {
@@ -529,7 +480,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
         currentSlot={currentSelectedSlot}
         slotIndex={selectedSlotIndex}
         teamName={editingTeam === "home" ? homeTeamName : awayTeamName}
-        allPlayers={allTeamPlayers}
+        allPlayers={activeEditingLineup ? availablePlayersOf(activeEditingLineup) : []}
         currentStarters={activeEditingLineup?.starters ?? []}
         onSelectPlayer={handleSelectPlayer}
       />
@@ -538,7 +489,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
         open={isAbsenceModalOpen}
         onClose={() => setIsAbsenceModalOpen(false)}
         teamName={editingTeam === "home" ? homeTeamName : awayTeamName}
-        players={allTeamPlayers}
+        players={activeEditingLineup ? squadOf(activeEditingLineup) : []}
         alreadyUnavailableIds={
           new Set(
             (activeEditingLineup?.unavailable ?? []).map((u) => u.player.id),

@@ -162,6 +162,7 @@ export function DebateCard({ debate, onClosed }: DebateCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [showAllPosts, setShowAllPosts] = useState(false);
   const [liveRepliesByParent, setLiveRepliesByParent] = useState<Record<number, DebatePostView[]>>(
     {},
   );
@@ -174,8 +175,8 @@ export function DebateCard({ debate, onClosed }: DebateCardProps) {
   }, [posts]);
 
   const isClosed = !isActive;
-  const visiblePosts = posts.slice(0, DEBATE_POSTS_PREVIEW);
-  const hasMore = posts.length > DEBATE_POSTS_PREVIEW;
+  const visiblePosts = showAllPosts ? posts : posts.slice(0, DEBATE_POSTS_PREVIEW);
+  const hiddenCount = posts.length - visiblePosts.length;
 
   const fetchProfile = useCallback(
     async (userId: string): Promise<ProfileView> => {
@@ -293,6 +294,8 @@ export function DebateCard({ debate, onClosed }: DebateCardProps) {
     }
 
     setContent("");
+    // Sa propre prise de position arrive en fin de liste : elle doit se voir.
+    setShowAllPosts(true);
   }
 
   async function handleClose() {
@@ -348,11 +351,14 @@ export function DebateCard({ debate, onClosed }: DebateCardProps) {
           ))
         )}
 
-        {hasMore && (
-          <p className="label pt-2 text-ink/50">
-            + {posts.length - DEBATE_POSTS_PREVIEW} autre{posts.length - DEBATE_POSTS_PREVIEW > 1 ? "s" : ""}{" "}
-            prise{posts.length - DEBATE_POSTS_PREVIEW > 1 ? "s" : ""} de position
-          </p>
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowAllPosts(true)}
+            className="label cursor-pointer pt-2 text-accent-text hover:underline"
+          >
+            + {hiddenCount} autre{hiddenCount > 1 ? "s" : ""} prise{hiddenCount > 1 ? "s" : ""} de position
+          </button>
         )}
       </div>
 

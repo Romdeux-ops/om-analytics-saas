@@ -14,11 +14,8 @@ import {
   MIN_DEBATE_QUESTION_LENGTH,
   MAX_DEBATE_QUESTION_LENGTH,
 } from "./constants";
+import { sanitizeText } from "./sanitize";
 import type { DebateView, PollView, RoomView } from "./types";
-
-function sanitizeText(raw: string, maxLen: number): string {
-  return raw.trim().replace(/<[^>]*>/g, "").slice(0, maxLen);
-}
 
 function slugify(name: string): string {
   return name

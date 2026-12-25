@@ -7,9 +7,10 @@ import { requireAdmin } from "@/src/lib/admin/permissions";
 import type { MatchLineups } from "@/src/lib/types/lineup";
 import { readOverrides, type EditorialOverrides } from "@/src/lib/data/match-preview";
 
+/** Enregistre les seules équipes corrigées par le staff : l'autre continue de suivre la source. */
 export async function saveMatchLineupAction(
   matchId: number,
-  customLineup: MatchLineups,
+  customLineup: Partial<MatchLineups>,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const auth = await requireAdmin();
   if (!auth.ok) {
