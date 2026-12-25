@@ -43,6 +43,7 @@ const SUPABASE_STUB = `
     $$ SELECT NULLIF(current_setting('test.uid', true), '')::uuid $$;
   GRANT USAGE ON SCHEMA auth, public TO anon, authenticated, service_role;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
   CREATE PUBLICATION supabase_realtime;
 `;
 const MIGRATIONS_DIR = new URL("../../../supabase/migrations/", import.meta.url);
