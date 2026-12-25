@@ -28,7 +28,9 @@ export function CalendarView({ tabs, panels, defaultId = "general" }: CalendarVi
     <div className="space-y-6">
       <CompetitionTabs competitions={tabs} selected={selected} onSelect={setSelected} />
 
+      {/* La clé referme les parties repliées quand on change d'onglet. */}
       <div
+        key={selected}
         role="tabpanel"
         id={`panel-${selected}`}
         aria-labelledby={`tab-${selected}`}
