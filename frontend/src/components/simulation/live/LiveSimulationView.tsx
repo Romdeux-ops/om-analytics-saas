@@ -16,7 +16,7 @@ import { buildMultiplexFixtures } from "@/src/lib/simulation/matchday";
 import { deriveSeed, randomSeed } from "@/src/lib/simulation/rng";
 import { applyLiveResults, type LiveResult } from "@/src/lib/simulation/standings";
 import { expectedGoals } from "@/src/lib/simulation/strength";
-import { bestPlayer, matchClock, minuteLabel, stateAt, type MatchClock } from "@/src/lib/simulation/timeline";
+import { bestPlayer, isSwinging, lastTurningPoint, matchClock, minuteLabel, stateAt, swingsAt, type MatchClock } from "@/src/lib/simulation/timeline";
 import { usePlayback } from "@/src/lib/simulation/usePlayback";
 import { cn } from "@/src/lib/ui/cn";
 import { LineupPitch } from "@/src/components/simulation/LineupPitch";
@@ -32,6 +32,7 @@ import { Multiplex, MultiplexFeed, type MultiplexCard, type MultiplexFeedEntry }
 import { PlaybackControls } from "./PlaybackControls";
 import { areOfficial } from "@/src/lib/lineup/origin";
 import { SectionTitle, sideTones, teamCode } from "./shared";
+import { WhyProbability } from "./WhyProbability";
 import { WinProbabilityBar } from "./WinProbabilityBar";
 
 export interface LivePlayerSummary {
@@ -262,9 +263,13 @@ function LiveMatch({
   const [selectedFixture, setSelectedFixture] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<MobileTab>("feed");
 
-  // Probabilités de référence : avant le dernier but, sinon avant-match.
-  const lastGoal = [...match.events].reverse().find((e) => e.type === "goal" && e.t <= t);
-  const reference = lastGoal ? match.frames[Math.max(0, Math.floor(lastGoal.t))].winProbability : match.frames[0].winProbability;
+  // Probabilités de référence : avant le dernier but ou carton rouge, sinon avant-match.
+  const turningPoint = lastTurningPoint(match, t);
+  const reference = turningPoint?.before ?? match.frames[0].winProbability;
+  const referenceLabel = turningPoint
+    ? `depuis le ${turningPoint.event.type === "red" ? "carton rouge" : "but"} de la ${minuteLabel(turningPoint.event)}`
+    : "depuis le coup d'envoi";
+  const swinging = status === "playing" && turningPoint !== null && isSwinging(turningPoint, t, playback.speed);
   const markers = match.events.filter((e) => e.t <= t && (e.type === "goal" || e.type === "red"));
 
   const best = bestPlayer(state);
@@ -365,6 +370,15 @@ function LiveMatch({
             ) : (
               <NoProbabilityNotice />
             )}
+            {data.simulation?.explanation && (
+              <WhyProbability
+                explanation={data.simulation.explanation}
+                probability={match.frames[0].winProbability}
+                homeName={homeName}
+                awayName={awayName}
+                tones={tones}
+              />
+            )}
             <dl className="grid grid-cols-2 border-t border-ink pt-3">
               <div>
                 <dt className="label text-ink/55">Buts attendus · {teamCode(homeName)}</dt>
@@ -418,7 +432,9 @@ function LiveMatch({
               <WinProbabilityBar
                 probability={state.frame.winProbability}
                 reference={started ? reference : undefined}
-                referenceLabel={lastGoal ? `depuis le but de la ${minuteLabel(lastGoal)}` : "depuis le coup d'envoi"}
+                referenceLabel={referenceLabel}
+                sweptFrom={swinging ? turningPoint.before : undefined}
+                sliding={swingsAt(playback.speed)}
                 homeName={homeName}
                 awayName={awayName}
                 tones={tones}

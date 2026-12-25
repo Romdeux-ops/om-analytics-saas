@@ -96,6 +96,47 @@ export function frameAt(match: SimulatedMatch, t: number): MinuteFrame {
   return match.frames[index];
 }
 
+type WinProbability = MinuteFrame["winProbability"];
+
+/** But validé ou carton rouge : ce qui fait basculer les probabilités. */
+export interface TurningPoint {
+  event: SimEvent;
+  /** Première minute de lecture dont l'instantané tient compte de l'événement. */
+  shownAt: number;
+  /** Probabilités affichées juste avant. */
+  before: WinProbability;
+}
+
+/** Dernier basculement connu à l'instant t, ou null. Un but refusé par la VAR n'en est pas un. */
+export function lastTurningPoint(match: SimulatedMatch, t: number): TurningPoint | null {
+  const past = eventsUntil(match, t);
+  const annulled = new Set(past.filter((e) => e.type === "var" && e.varOverturned).map((e) => e.varTargetId));
+  const event = past.findLast((e) => e.type === "red" || (e.type === "goal" && !annulled.has(e.id)));
+  if (!event) return null;
+  const shownAt = Math.ceil(event.t);
+  return { event, shownAt, before: frameAt(match, shownAt - 1).winProbability };
+}
+
+/** Durée réelle pendant laquelle l'ancienne position reste hachurée. */
+const SWING_SECONDS = 1.2;
+/** À cette vitesse, une bascule en chasserait une autre : ni glissement ni hachures. */
+const SWING_CUT_SPEED = 10;
+
+export const swingsAt = (speed: number): boolean => speed < SWING_CUT_SPEED;
+
+/** La bascule est-elle encore à l'écran ? Calculé sur l'horloge du match : ×1 = une minute par seconde. */
+export function isSwinging({ shownAt }: TurningPoint, t: number, speed: number): boolean {
+  return swingsAt(speed) && t >= shownAt && t - shownAt < SWING_SECONDS * speed;
+}
+
+/** Zones de la règle 1/N/2, de 0 à 1, balayées par ses deux limites entre deux positions (fusionnées si elles se touchent). */
+export function sweptZones(before: WinProbability, after: WinProbability): { from: number; to: number }[] {
+  const zone = (a: number, b: number) => ({ from: Math.min(a, b), to: Math.max(a, b) });
+  const [first, second] = [zone(before.home, after.home), zone(1 - before.away, 1 - after.away)].sort((a, b) => a.from - b.from);
+  const zones = second.from <= first.to ? [{ from: first.from, to: Math.max(first.to, second.to) }] : [first, second];
+  return zones.filter((z) => z.to > z.from);
+}
+
 export function eventsUntil(match: SimulatedMatch, t: number): SimEvent[] {
   return match.events.filter((e) => e.t <= t);
 }

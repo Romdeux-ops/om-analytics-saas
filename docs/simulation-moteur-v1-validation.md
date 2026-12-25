@@ -269,7 +269,8 @@ disponible, ces valeurs sont stockées à titre informatif (`xg.used = false`) e
 
 ## 8. Contrôles
 
-`bun scripts/check-simulation.ts` depuis `frontend/` : 42 contrôles, tous passent.
+`bun scripts/check-simulation.ts` depuis `frontend/` : 61 contrôles, tous passent. Le tableau reprend les mesures de la v1 ; s'y ajoutent les
+remplacements, l'explication de la prédiction et la bascule de la règle 1/N/2.
 
 | Famille | Résultat |
 |---|---|
@@ -312,12 +313,24 @@ Tous sont dans `MatchSimulationInput.model` (ou dans le JSON complet côté serv
 | Origine du multiplex | `MultiplexFixture.source` | « calendrier » ou « illustratif » |
 | Matchs de la journée déjà joués | `SimulationModelData.played` | score réel de football-data.org, jamais simulé |
 | Mention de prudence | `provenance.highConfidence` | calibration mesurée au-dessus de 70 % dans le dernier backtest |
+| Explication « Pourquoi 45 % ? » | `SimulationModelData.explanation` | recalcul de la prédiction, facteurs neutralisés |
+
+**« Pourquoi 45 % ? »** (`packages/match-model/src/explain.ts`). Le point de départ est l'affiche de deux clubs moyens sur
+terrain neutre. Quatre facteurs l'en éloignent : le niveau (forces attendues d'après l'Elo), le domicile, puis ce que les
+attaques et les défenses ajoutent à ce niveau attendu. Neutraliser les facteurs l'un après l'autre donnerait des parts qui
+dépendent de l'ordre. On prend donc la moyenne sur tous les ordres (valeur de Shapley) : les parts s'additionnent jusqu'à
+la prédiction. L'incertitude sur les forces et ρ restent en place dans tous les calculs. Ces parts décrivent le modèle, pas
+les causes d'un résultat, et n'existent que pour la Ligue 1.
 
 Affichage avant le match : chaque pourcentage est suivi de son intervalle à 90 % (« 72 %, entre 59 et 83 % »).
 Quand l'issue la plus probable atteint 70 %, une mention de prudence cite la calibration mesurée (77 % annoncés,
 68 % observés, 68 cas). L'intervalle ne couvre que l'incertitude sur les forces : il ne corrige pas le surcroît
 de confiance, d'où les deux informations côte à côte. En cours de match, ni l'un ni l'autre n'est affiché : une
 probabilité élevée y vient du score, pas du modèle de forces.
+
+En cours de match, la règle 1/N/2 affiche la variation depuis le dernier but ou carton rouge simulé. La limite glisse en
+350 ms et la zone balayée reste hachurée 1,2 s ; à ×10 et en mouvement réduit, la nouvelle position est directe et la
+variation reste écrite. Un but refusé n'est pas une bascule.
 
 Multiplex : un match de la journée déjà joué affiche son score réel, étiqueté « score réel ». Il n'est ni
 prédit ni simulé, et il n'est pas rajouté au classement en direct, qui le compte déjà.
@@ -336,7 +349,8 @@ Le scénario « non validé » prévu par la règle 5 n'est pas implémenté en 
 | Hors-jeu | 1,9 par équipe | non mesuré |
 | But validé après contrôle VAR | 7 % des buts | non mesuré |
 | But refusé par la VAR | 0,045 par équipe | non mesuré |
-| Remplacements | 3 à 5 par équipe, 2 ou 3 fenêtres après la 55e | non mesuré |
+| Remplacements : nombre et minutes | 3 à 5 par équipe, 2 ou 3 fenêtres après la 55e | choisi, non mesuré |
+| Remplacements : qui sort, qui entre | un entrant ne ressort pas ; poste pour poste, puis une ligne plus haut (menée) ou plus bas (devant) possible dès la 70e | choisi, non mesuré |
 | Effet d'un carton rouge | × 0,67 / × 1,25, sur le moment des buts seulement | littérature, à vérifier |
 | Minute d'un carton rouge | densité croissante | hypothèse |
 | xG par tir | tirés dans des plages fixes | décoratif |
@@ -346,6 +360,12 @@ Le scénario « non validé » prévu par la règle 5 n'est pas implémenté en 
 | A priori sur γ à huis clos | N(γ, 0,2²) | fixé, non réglé |
 
 Aucune de ces valeurs non mesurées n'agit sur le score ni sur les probabilités d'avant-match.
+
+**Remplacements.** Règles dans `frontend/src/lib/simulation/substitutions.ts`. Elles n'ont pas été comparées à des
+matchs réels : football-data.co.uk ne donne pas les changements, et les feuilles archivées (`match_sheets`) ne gardent ni
+le poste du joueur ni le score au moment où il sort. Mesurer demanderait une source dont les conditions l'autorisent.
+Le tirage des changements est séparé du reste : à graine égale, buts, cartons et probabilités sont les mêmes avec ou sans
+banc (contrôlé sur 300 graines).
 
 ---
 
