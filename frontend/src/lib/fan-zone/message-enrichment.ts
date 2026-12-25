@@ -11,6 +11,7 @@ export type MessageRow = {
 };
 
 export type ReactionRow = {
+  id: number;
   message_id: number;
   emoji: string;
   user_id: string;
@@ -54,34 +55,43 @@ export function mapProfileFromMap(profiles: Map<string, ProfileView>, userId: st
   );
 }
 
+type ReactionMeta = Pick<MessageView, "reactions" | "user_reaction" | "reaction_ids">;
+
 export function aggregateReactions(
   rows: ReactionRow[],
   messageIds: number[],
   currentUserId?: string,
-): Map<number, { reactions: ReactionCount[]; user_reaction: string | null }> {
+): Map<number, ReactionMeta> {
   const byMessage = new Map<number, Map<string, number>>();
+  const reactionIds = new Map<number, number[]>();
   const userReaction = new Map<number, string>();
 
   for (const id of messageIds) {
     byMessage.set(id, new Map());
+    reactionIds.set(id, []);
   }
 
   for (const row of rows) {
     if (!byMessage.has(row.message_id)) continue;
     const counts = byMessage.get(row.message_id)!;
     counts.set(row.emoji, (counts.get(row.emoji) ?? 0) + 1);
+    reactionIds.get(row.message_id)!.push(row.id);
     if (currentUserId && row.user_id === currentUserId) {
       userReaction.set(row.message_id, row.emoji);
     }
   }
 
-  const result = new Map<number, { reactions: ReactionCount[]; user_reaction: string | null }>();
+  const result = new Map<number, ReactionMeta>();
   for (const id of messageIds) {
     const counts = byMessage.get(id)!;
     const reactions = [...counts.entries()]
       .map(([emoji, count]) => ({ emoji, count }))
       .sort((a, b) => b.count - a.count);
-    result.set(id, { reactions, user_reaction: userReaction.get(id) ?? null });
+    result.set(id, {
+      reactions,
+      user_reaction: userReaction.get(id) ?? null,
+      reaction_ids: reactionIds.get(id)!,
+    });
   }
   return result;
 }
@@ -130,6 +140,7 @@ export function mapMessageRow(
     user_liked: boolean;
     reactions: ReactionCount[];
     user_reaction: string | null;
+    reaction_ids: number[];
     reply_count: number;
   },
 ): MessageView {
@@ -145,6 +156,7 @@ export function mapMessageRow(
     user_liked: meta?.user_liked ?? false,
     reactions: meta?.reactions ?? [],
     user_reaction: meta?.user_reaction ?? null,
+    reaction_ids: meta?.reaction_ids ?? [],
     reply_count: meta?.reply_count ?? 0,
     is_pinned: row.is_pinned ?? false,
   };
@@ -175,7 +187,7 @@ export async function enrichMessages<T extends { from: (table: string) => unknow
     fetchProfilesMap(supabase, userIds),
     client
       .from("message_reactions")
-      .select("message_id, emoji, user_id")
+      .select("id, message_id, emoji, user_id")
       .in("message_id", messageIds) as Promise<{ data: ReactionRow[] | null }>,
     client
       .from("message_likes")
@@ -199,6 +211,7 @@ export async function enrichMessages<T extends { from: (table: string) => unknow
       user_liked: likes?.user_liked ?? false,
       reactions: reactions?.reactions ?? [],
       user_reaction: reactions?.user_reaction ?? null,
+      reaction_ids: reactions?.reaction_ids ?? [],
       reply_count: replyCounts.get(row.id) ?? 0,
     });
   });

@@ -48,12 +48,12 @@ export interface RatingInput {
   rating: number;
 }
 
+/** Enregistre les notes d'un supporter à la place des précédentes ; une liste vide les retire toutes. */
 export async function submitRatingsAction(
   matchId: number,
   ratings: RatingInput[],
   motmKey: string | null,
 ): Promise<ActionResult> {
-  if (ratings.length === 0) return { ok: false, error: "Note au moins un joueur." };
   if (ratings.length > MAX_RATED_PLAYERS) return { ok: false, error: "Trop de joueurs notés." };
   if (ratings.some((r) => !isValidRating(r.rating))) {
     return { ok: false, error: "Les notes vont de 1 à 10, par demi-point." };
@@ -90,6 +90,8 @@ export async function submitRatingsAction(
     .eq("match_id", matchId)
     .eq("user_id", user.id);
   if (existingError) return { ok: false, error: existingError.message };
+
+  if (unique.size === 0 && !existing?.length) return { ok: false, error: "Note au moins un joueur." };
 
   const { error: upsertError } = await supabase.from("player_ratings").upsert(
     [...unique].map(([playerKey, rating]) => ({

@@ -2,16 +2,19 @@
  * Contrôles de cohérence du cœur de simulation (pas de framework de test dans le projet).
  * Usage : `bun scripts/check-simulation.ts` depuis `frontend/`.
  */
-import { gridMeans, gridOutcome } from "@om/match-model";
+import { EXPLANATION_FACTORS, explainPrediction, gridMeans, gridOutcome } from "@om/match-model";
 import { REFERENCE_PARAMS } from "@om/match-model/reference-params";
 import { DEFAULT_ENGINE, ENGINES, runSimulation, buildSimTeam, syncedTime } from "@/src/lib/simulation";
 import { liveContextOf, liveStateFromEvents, winProbabilityAt } from "@/src/lib/simulation/engines/dixon-coles";
+import { explainWin, explanationSentence } from "@/src/lib/simulation/explanation";
 import { liveOutcome } from "@/src/lib/simulation/live";
 import { buildModelInput, buildSimulationModelData } from "@/src/lib/simulation/model-input";
 import { applyLiveResults } from "@/src/lib/simulation/standings";
 import { buildMultiplexFixtures } from "@/src/lib/simulation/matchday";
-import { stateAt } from "@/src/lib/simulation/timeline";
-import type { SimPlayer } from "@/src/lib/simulation";
+import { Rng } from "@/src/lib/simulation/rng";
+import { chooseSubstitution, MIN_ON_PITCH, SCORE_MATTERS_FROM } from "@/src/lib/simulation/substitutions";
+import { isSwinging, lastTurningPoint, stateAt, sweptZones, swingsAt } from "@/src/lib/simulation/timeline";
+import type { SimPlayer, SimulatedMatch } from "@/src/lib/simulation";
 import type { StandingRow } from "@/src/lib/types/standing";
 
 let failures = 0;
@@ -345,6 +348,180 @@ check("un match simulé en moins de 20 ms (navigateur : 1 + 8 matchs)", msPerMat
     "backtest : le modèle fait mieux que les fréquences de base et que l'ancien modèle",
     !!bt && model < find("(1)") && model < find("(3)"),
     bt ? `RPS modèle ${model}, fréquences de base ${find("(1)")}, ancien modèle ${find("(3)")}, cotes ${find("(4)")} (${bt.matches} matchs)` : "backtest absent des paramètres",
+  );
+}
+
+// 12. Remplacements. Règles choisies, faute de données : on contrôle qu'elles sont suivies, pas qu'elles sont réalistes.
+{
+  const LINES = ["DEF", "MID", "FWD"] as const;
+  const rank = (p: SimPlayer) => LINES.indexOf(p.position as (typeof LINES)[number]);
+  const byId = new Map([...squad("OM"), ...squad("TFC")].map((p) => [p.id, p]));
+  const subsOf = (m: SimulatedMatch) => m.events.filter((e) => e.type === "substitution");
+
+  let leftAfterEntering = 0;
+  const minutes = new Map<string, number>();
+  const out = new Map<string, number>();
+  let total = 0;
+  for (const engine of ENGINES) {
+    for (let seed = 1; seed <= 1000; seed++) {
+      const entered = new Set<string>();
+      for (const e of subsOf(runSimulation(input, seed, engine))) {
+        if (entered.has(e.secondaryPlayerId!)) leftAfterEntering += 1;
+        entered.add(e.playerId!);
+        if (engine !== DEFAULT_ENGINE) continue;
+        total += 1;
+        const slot = e.minute < 65 ? "56-64" : e.minute < 75 ? "65-74" : "75-84";
+        minutes.set(slot, (minutes.get(slot) ?? 0) + 1);
+        const { position } = byId.get(e.secondaryPlayerId!)!;
+        out.set(position, (out.get(position) ?? 0) + 1);
+      }
+    }
+  }
+  check("remplacements : un joueur entré en jeu ne ressort jamais (deux moteurs, 1 000 graines chacun)", leftAfterEntering === 0);
+  const shares = (counts: Map<string, number>) => [...counts].sort().map(([k, n]) => `${k} ${Math.round((100 * n) / total)} %`).join(", ");
+  console.log(`  Répartition simulée (choisie, non comparée à des matchs réels) : minutes ${shares(minutes)} ; sortants ${shares(out)}`);
+
+  // Règles de score, sur la fonction seule : de combien de lignes l'équipe avance-t-elle à chaque changement ?
+  const team = squad("OM");
+  const shifts = (minute: number, lead: number) => {
+    const counts = { back: 0, same: 0, forward: 0 };
+    const rng = new Rng(minute * 100 + lead);
+    for (let i = 0; i < 4000; i++) {
+      const change = chooseSubstitution(rng, { onPitch: team.slice(0, 11), bench: team.slice(11), enteredIds: new Set(), minute, lead })!;
+      const shift = rank(change.incoming) - rank(change.out);
+      counts[shift > 0 ? "forward" : shift < 0 ? "back" : "same"] += 1;
+    }
+    return counts;
+  };
+  const early = [shifts(SCORE_MATTERS_FROM - 1, -2), shifts(SCORE_MATTERS_FROM - 1, 2), shifts(85, 0)];
+  check(`remplacements : poste pour poste avant la ${SCORE_MATTERS_FROM}e ou à égalité`, early.every((c) => c.back === 0 && c.forward === 0));
+  const trailing = shifts(SCORE_MATTERS_FROM, -1);
+  const leading = shifts(SCORE_MATTERS_FROM, 1);
+  check("remplacements : menée en fin de match, l'équipe n'avance que vers l'avant", trailing.forward > 400 && trailing.back === 0, JSON.stringify(trailing));
+  check("remplacements : devant en fin de match, elle ne recule que vers l'arrière", leading.back > 400 && leading.forward === 0, JSON.stringify(leading));
+
+  // Cas limites : ligne au minimum, banc sans joueur de champ, plus aucun titulaire à sortir.
+  const threeBack = team.slice(0, 11).filter((p) => p.id !== "OM1");
+  let brokenLine = 0;
+  for (let i = 0; i < 2000; i++) {
+    const change = chooseSubstitution(new Rng(i), { onPitch: threeBack, bench: team.slice(11), enteredIds: new Set(), minute: 85, lead: -1 });
+    if (change?.out.position === "DEF" && change.incoming.position !== "DEF") brokenLine += 1;
+  }
+  check(`remplacements : jamais moins de ${MIN_ON_PITCH.DEF} défenseurs par choix tactique`, brokenLine === 0);
+  const context = { onPitch: team.slice(0, 11), enteredIds: new Set<string>(), minute: 80, lead: 0 };
+  check(
+    "remplacements : pas de changement sans joueur de champ sur le banc, ni si tous les présents sont déjà entrés",
+    chooseSubstitution(new Rng(1), { ...context, bench: [team[0]] }) === null &&
+      chooseSubstitution(new Rng(1), { ...context, bench: team.slice(11), enteredIds: new Set(team.map((p) => p.id)) }) === null,
+  );
+
+  // Les remplacements ont leur propre tirage : avec ou sans banc, même score, mêmes minutes, mêmes probabilités.
+  const noBench = { ...calibratedInput, home: { ...calibratedInput.home, bench: [] }, away: { ...calibratedInput.away, bench: [] } };
+  const skeleton = (m: SimulatedMatch) =>
+    JSON.stringify([m.events.filter((e) => e.type !== "substitution").map((e) => [e.t, e.type, e.team, e.xg]), m.frames]);
+  let moved = 0;
+  for (let seed = 1; seed <= 300; seed++) if (skeleton(runSimulation(calibratedInput, seed)) !== skeleton(runSimulation(noBench, seed))) moved += 1;
+  check("remplacements sans effet sur les buts, les cartons ni les probabilités, à graine égale (300 graines)", moved === 0);
+}
+
+// 13. « Pourquoi 45 % ? » : les parts s'additionnent jusqu'à la prédiction, sur toutes les affiches possibles.
+{
+  const clubs = Object.keys(params.teams);
+  let sumError = 0;
+  let massError = 0;
+  let displayError = 0;
+  let homeAdvantageWrong = 0;
+  let pairs = 0;
+  for (const home of clubs) {
+    for (const away of clubs) {
+      if (home === away) continue;
+      pairs += 1;
+      const explanation = explainPrediction(params, home, away)!;
+      const target = gridOutcome(buildModelInput(params, home, away)!.grid);
+      const parts = EXPLANATION_FACTORS.map((f) => explanation.contributions[f]);
+      for (const o of ["home", "draw", "away"] as const) {
+        sumError = Math.max(sumError, Math.abs(explanation.baseline[o] + parts.reduce((s, p) => s + p[o], 0) - target[o]));
+      }
+      // Ce qu'un facteur donne à une issue, il le prend aux deux autres.
+      for (const p of parts) massError = Math.max(massError, Math.abs(p.home + p.draw + p.away));
+      if (explanation.contributions.home.home <= 0 || explanation.contributions.home.away >= 0) homeAdvantageWrong += 1;
+      for (const side of ["home", "away"] as const) {
+        const win = explainWin(explanation, side, target[side]);
+        const exact = [explanation.baseline[side], ...parts.map((p) => p[side])];
+        const shown = [win.start, ...win.parts.map((p) => p.points)];
+        if (win.start + win.parts.reduce((s, p) => s + p.points, 0) !== win.total || win.total !== Math.round(target[side] * 100)) displayError += 1;
+        if (shown.some((points, i) => Math.abs(points - 100 * exact[i]) >= 1)) displayError += 1;
+      }
+    }
+  }
+  // Les affiches de la journée viennent d'une grille arrondie hors ligne : l'écart toléré est celui de cet arrondi.
+  check(`explication : point de départ + quatre parts = prédiction (${pairs} affiches)`, sumError < 2e-4, `écart max ${sumError.toExponential(2)}`);
+  check("explication : chaque part se compense entre les trois issues", massError < 1e-12);
+  check("explication : les points affichés s'additionnent exactement, à moins d'un point de leur valeur", displayError === 0);
+  check("explication : recevoir aide toujours l'équipe à domicile", homeAdvantageWrong === 0);
+
+  // Deux clubs moyens : seul le domicile joue. Le nom des clubs et l'ordre du calcul n'entrent pas en compte.
+  const average = { ...params.teams[clubs[0]], att: 0, def: 0, priorAtt: 0, priorDef: 0 };
+  const neutral = explainPrediction({ ...params, teams: { A: average, B: average } }, "A", "B")!;
+  const alone = EXPLANATION_FACTORS.every((f) => f === "home" || Math.abs(neutral.contributions[f].home) < 1e-12);
+  check("explication : deux clubs moyens partent à égalité, seul le domicile les sépare", alone && Math.abs(neutral.baseline.home - neutral.baseline.away) < 1e-12);
+
+  const omSide = omFixture.home === "Marseille" ? "home" : "away";
+  const sentence = explanationSentence(explainWin(explainPrediction(params, omFixture.home, omFixture.away)!, omSide, predicted[omSide]), "l'OM");
+  check("explication : la phrase dit « selon le modèle »", sentence.startsWith("Selon le modèle"), sentence);
+  check(
+    "explication : Ligue 1 uniquement, rien hors du modèle",
+    explainPrediction(params, "Marseille", "Olympiacos") === null && buildSimulationModelData(params, "Marseille", "Olympiacos").explanation === undefined,
+  );
+}
+
+// 14. La règle qui bascule : avant / après un but ou un carton rouge, jamais après un but refusé.
+{
+  let wrongDirection = 0;
+  let wrongMoment = 0;
+  let annulledSeen = 0;
+  let annulledKept = 0;
+  let seen = { goal: 0, red: 0 };
+  for (let seed = 1; seed <= 1000; seed++) {
+    const m = runSimulation(calibratedInput, seed);
+    const refused = new Set(m.events.filter((e) => e.type === "var" && e.varOverturned).map((e) => e.varTargetId));
+    annulledSeen += refused.size;
+    for (const e of m.events) {
+      if (!e.team || (e.type !== "goal" && e.type !== "red")) continue;
+      const shownAt = Math.ceil(e.t);
+      const point = lastTurningPoint(m, shownAt)!;
+      if (refused.has(e.id)) {
+        if (point?.event.id === e.id) annulledKept += 1;
+        continue;
+      }
+      // Deux faits dans la même minute : l'instantané les montre ensemble, on ne juge que les minutes à un seul fait.
+      const sameMinute = m.events.filter((o) => (o.type === "goal" || o.type === "red") && !refused.has(o.id) && Math.ceil(o.t) === shownAt);
+      if (sameMinute.length > 1) continue;
+      seen = { ...seen, [e.type]: seen[e.type] + 1 };
+      if (point.event.id !== e.id || point.shownAt !== shownAt || point.before !== m.frames[shownAt - 1].winProbability) wrongMoment += 1;
+      // À minute égale : dans les dernières secondes, le temps écoulé peut peser plus qu'un but qui ne sauve rien.
+      const without = winProbabilityAt(m, m.events.filter((o) => o !== e && o.varTargetId !== e.id), shownAt);
+      const gain = m.frames[shownAt].winProbability[e.team] - without[e.team];
+      if (e.type === "goal" ? gain < -1e-9 : gain > 1e-9) wrongDirection += 1;
+    }
+  }
+  check(`bascule : elle part de la position affichée juste avant (${seen.goal} buts, ${seen.red} rouges)`, wrongMoment === 0 && seen.red > 0);
+  check("bascule : à minute égale, un but n'enlève jamais de probabilité à son équipe, un rouge n'en donne jamais", wrongDirection === 0);
+  check(`bascule : un but refusé n'en est pas une (${annulledSeen} buts refusés)`, annulledSeen > 0 && annulledKept === 0);
+
+  const point = lastTurningPoint(runSimulation(calibratedInput, 1), 200)!;
+  const visible = (speed: number, seconds: number) => isSwinging(point, point.shownAt + seconds * speed, speed);
+  check("bascule : hachures visibles 1,2 s réelle à ×1, ×2 et ×4, jamais à ×10", [1, 2, 4].every((s) => visible(s, 0) && visible(s, 1.19) && !visible(s, 1.21)) && !visible(10, 0) && !swingsAt(10));
+
+  const p = (home: number, draw: number) => ({ home, draw, away: 1 - home - draw });
+  const near = (zones: { from: number; to: number }[], expected: number[][]) =>
+    zones.length === expected.length && zones.every((z, i) => Math.abs(z.from - expected[i][0]) + Math.abs(z.to - expected[i][1]) < 1e-9);
+  check(
+    "bascule : zones balayées exactes, séparées, fusionnées ou absentes",
+    near(sweptZones(p(0.4, 0.3), p(0.5, 0.3)), [[0.4, 0.5], [0.7, 0.8]]) &&
+      near(sweptZones(p(0.5, 0.3), p(0.4, 0.3)), [[0.4, 0.5], [0.7, 0.8]]) &&
+      near(sweptZones(p(0.4, 0.2), p(0.7, 0.2)), [[0.4, 0.9]]) &&
+      near(sweptZones(p(0.4, 0.3), p(0.4, 0.3)), []),
   );
 }
 

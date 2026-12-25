@@ -67,16 +67,26 @@ function mergeReplies(existing: MessageView[], incoming: MessageView[]): Message
   );
 }
 
-type EngagementOverride = Pick<
-  MessageView,
-  "like_count" | "user_liked" | "reactions" | "user_reaction" | "reply_count"
->;
+type Engagement = Pick<MessageView, "like_count" | "user_liked" | "reactions" | "user_reaction">;
+
+/** Réaction affichée avant que le fil ne la relise. Elle ne vaut que pour la version du message qu'elle complète. */
+interface EngagementOverride {
+  base: MessageView;
+  values: Partial<Engagement>;
+}
+
+const overrideFor = (override: EngagementOverride | null, message: MessageView) =>
+  override?.base === message ? override.values : {};
+
+const NO_IDS: ReadonlySet<number> = new Set();
 
 interface MessageCardProps {
   message: MessageView;
   roomId: number;
   compact?: boolean;
   liveReplies?: MessageView[];
+  /** Réponses supprimées pendant la visite. */
+  deletedIds?: ReadonlySet<number>;
   onDeleted?: (messageId: number) => void;
   onPinned?: (messageId: number, pinned: boolean) => void;
 }
@@ -86,6 +96,7 @@ export function MessageCard({
   roomId,
   compact = false,
   liveReplies = [],
+  deletedIds = NO_IDS,
   onDeleted,
   onPinned,
 }: MessageCardProps) {
@@ -99,10 +110,13 @@ export function MessageCard({
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const [adminLoading, setAdminLoading] = useState(false);
 
-  const displayMessage = engagementOverride ? { ...message, ...engagementOverride } : message;
+  const displayMessage = { ...message, ...overrideFor(engagementOverride, message) };
   const { profile, content, created_at, pending } = displayMessage;
 
-  const allReplies = useMemo(() => mergeReplies(replies, liveReplies), [replies, liveReplies]);
+  const allReplies = useMemo(
+    () => mergeReplies(replies, liveReplies).filter((r) => !deletedIds.has(r.id)),
+    [replies, liveReplies, deletedIds],
+  );
 
   const loadReplies = useCallback(async () => {
     setLoadingReplies(true);
@@ -117,7 +131,7 @@ export function MessageCard({
   async function handleOpenReplies() {
     setRepliesOpen(true);
     setShowAllReplies(false);
-    if (allReplies.length === 0 && displayMessage.reply_count > 0) {
+    if (displayMessage.reply_count > allReplies.length) {
       await loadReplies();
     }
   }
@@ -129,79 +143,38 @@ export function MessageCard({
     }
   }
 
-  async function handleToggleLike() {
-    const snapshot = displayMessage;
-    const wasLiked = snapshot.user_liked;
-    setEngagementOverride({
-      user_liked: !wasLiked,
-      like_count: Math.max(0, snapshot.like_count + (wasLiked ? -1 : 1)),
-      reactions: snapshot.reactions,
-      user_reaction: snapshot.user_reaction,
-      reply_count: snapshot.reply_count,
-    });
-
-    const result = await toggleLikeAction(message.id);
-    setEngagementOverride(null);
-    if (!result.ok) {
-      setEngagementOverride({
-        user_liked: snapshot.user_liked,
-        like_count: snapshot.like_count,
-        reactions: snapshot.reactions,
-        user_reaction: snapshot.user_reaction,
-        reply_count: snapshot.reply_count,
-      });
-    }
+  /** Affiche tout de suite le résultat attendu ; revient en arrière si l'action échoue. */
+  async function applyEngagement(changes: Partial<Engagement>, action: () => Promise<{ ok: boolean }>) {
+    const previous = engagementOverride;
+    setEngagementOverride({ base: message, values: { ...overrideFor(previous, message), ...changes } });
+    const result = await action();
+    if (!result.ok) setEngagementOverride(previous);
   }
 
-  async function handleToggleReaction(emoji: string) {
-    const snapshot = displayMessage;
-    const prevEmoji = snapshot.user_reaction;
-    const optimisticAction =
-      prevEmoji === emoji ? "removed" : prevEmoji ? "updated" : "added";
-    const optimistic = applyEmojiOptimistic(
-      snapshot.reactions,
-      snapshot.user_reaction,
-      emoji,
-      optimisticAction,
-      prevEmoji ?? undefined,
+  function handleToggleLike() {
+    const { user_liked, like_count } = displayMessage;
+    return applyEngagement(
+      { user_liked: !user_liked, like_count: Math.max(0, like_count + (user_liked ? -1 : 1)) },
+      () => toggleLikeAction(message.id),
     );
+  }
 
-    setEngagementOverride({
-      like_count: snapshot.like_count,
-      user_liked: snapshot.user_liked,
-      reactions: optimistic.reactions,
-      user_reaction: optimistic.user_reaction,
-      reply_count: snapshot.reply_count,
-    });
-
-    const result = await toggleReactionAction(message.id, emoji);
-    setEngagementOverride(null);
-    if (!result.ok) {
-      setEngagementOverride({
-        like_count: snapshot.like_count,
-        user_liked: snapshot.user_liked,
-        reactions: snapshot.reactions,
-        user_reaction: snapshot.user_reaction,
-        reply_count: snapshot.reply_count,
-      });
-    }
+  function handleToggleReaction(emoji: string) {
+    const { reactions, user_reaction } = displayMessage;
+    const action = user_reaction === emoji ? "removed" : user_reaction ? "updated" : "added";
+    return applyEngagement(
+      applyEmojiOptimistic(reactions, user_reaction, emoji, action, user_reaction ?? undefined),
+      () => toggleReactionAction(message.id, emoji),
+    );
   }
 
   async function handleReplySubmit(content: string): Promise<boolean> {
     const result = await createReplyAction(roomId, message.id, content);
     if (!result.ok) return false;
 
-    setEngagementOverride({
-      like_count: displayMessage.like_count,
-      user_liked: displayMessage.user_liked,
-      reactions: displayMessage.reactions,
-      user_reaction: displayMessage.user_reaction,
-      reply_count: displayMessage.reply_count + 1,
-    });
     setRepliesOpen(true);
     setShowAllReplies(false);
     await loadReplies();
-    setEngagementOverride(null);
     return true;
   }
 

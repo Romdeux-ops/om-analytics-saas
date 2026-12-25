@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { castVoteAction } from "@/src/lib/fan-zone/actions";
 import { closePollAction } from "@/src/lib/fan-zone/admin-actions";
+import { createClient } from "@/src/lib/supabase/client";
 import { cn } from "@/src/lib/ui/cn";
-import type { PollView } from "@/src/lib/fan-zone/types";
+import type { PollOptionView, PollView } from "@/src/lib/fan-zone/types";
 
 interface PollCardProps {
   poll: PollView;
@@ -14,6 +15,7 @@ interface PollCardProps {
 }
 
 export function PollCard({ poll, featured = false, onClosed }: PollCardProps) {
+  const supabase = useMemo(() => createClient(), []);
   const { requireAuth, isAdmin } = useAuth();
   const [localPoll, setLocalPoll] = useState(poll);
   const [error, setError] = useState<string | null>(null);
@@ -25,6 +27,29 @@ export function PollCard({ poll, featured = false, onClosed }: PollCardProps) {
   const isClosed =
     !localPoll.is_active ||
     Boolean(localPoll.closes_at && new Date(localPoll.closes_at) < new Date());
+
+  const applyCounts = useCallback((counts: Pick<PollOptionView, "id" | "vote_count">[]) => {
+    const byId = new Map(counts.map((o) => [o.id, o.vote_count]));
+    setLocalPoll((prev) => ({
+      ...prev,
+      options: prev.options.map((o) => ({ ...o, vote_count: byId.get(o.id) ?? o.vote_count })),
+    }));
+  }, []);
+
+  // Les votes des autres, en direct.
+  useEffect(() => {
+    const channel = supabase
+      .channel(`poll-${poll.id}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "poll_options", filter: `poll_id=eq.${poll.id}` },
+        (payload) => applyCounts([payload.new as PollOptionView]),
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase, poll.id, applyCounts]);
 
   async function handleVote(optionId: number) {
     if (hasVoted || isClosed || voting) return;
@@ -48,7 +73,11 @@ export function PollCard({ poll, featured = false, onClosed }: PollCardProps) {
       if (!result.ok) {
         setLocalPoll(prev);
         setError(result.error);
+        return;
       }
+      // Des votes ont pu arriver depuis le chargement de la page : on affiche les vrais totaux.
+      const { data } = await supabase.from("poll_options").select("id, vote_count").eq("poll_id", poll.id);
+      if (data) applyCounts(data);
     });
   }
 

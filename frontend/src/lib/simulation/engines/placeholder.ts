@@ -10,6 +10,7 @@ import { commentary } from "../commentary";
 import { outcomeProbabilities } from "../probability";
 import type { Rng } from "../rng";
 import { expectedGoals } from "../strength";
+import { chooseSubstitution, planSubstitutions } from "../substitutions";
 import type {
   EventImportance,
   MinuteFrame,
@@ -34,7 +35,6 @@ const RED_CARD_ATTACK_FACTOR = 0.72;
 const SCORER_WEIGHT = { GK: 0.01, DEF: 0.7, MID: 2, FWD: 5 } as const;
 const ASSIST_WEIGHT = { GK: 0.05, DEF: 1.2, MID: 3, FWD: 2 } as const;
 const FOUL_WEIGHT = { GK: 0.05, DEF: 2.2, MID: 2, FWD: 1 } as const;
-const SUB_OUT_WEIGHT = { GK: 0, DEF: 0.8, MID: 1.4, FWD: 1.8 } as const;
 
 const other = (side: Side): Side => (side === "home" ? "away" : "home");
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -61,25 +61,20 @@ export const placeholderEngine: SimulationEngine = {
     const onPitch: Record<Side, SimPlayer[]> = { home: [...teams.home.starters], away: [...teams.away.starters] };
     const bench: Record<Side, SimPlayer[]> = { home: [...teams.home.bench], away: [...teams.away.bench] };
     const yellows = new Set<string>();
+    const enteredIds = new Set<string>();
     const reds: Record<Side, number> = { home: 0, away: 0 };
     const score = { home: 0, away: 0 };
 
     const events: SimEvent[] = [];
     let counter = 0;
 
-    // Remplacements : 3 à 5 par équipe, groupés sur 2-3 fenêtres en seconde période.
+    // Nombre de remplacements prévus à chaque minute de lecture.
     const subPlan: Record<Side, Map<number, number>> = { home: new Map(), away: new Map() };
     for (const side of ["home", "away"] as const) {
-      if (bench[side].length === 0) continue;
-      const windows = rng.shuffle([56, 60, 64, 68, 71, 75, 79, 84]).slice(0, rng.int(2, 3));
-      let remaining = Math.min(rng.int(3, 5), bench[side].length);
-      windows.forEach((minute, i) => {
-        const n = i === windows.length - 1 ? remaining : Math.min(remaining, rng.int(1, 2));
-        if (n <= 0) return;
-        remaining -= n;
+      for (const minute of planSubstitutions(rng, bench[side].length)) {
         const t = halfTimeAt + (minute - 45) - 1;
-        subPlan[side].set(t, (subPlan[side].get(t) ?? 0) + n);
-      });
+        subPlan[side].set(t, (subPlan[side].get(t) ?? 0) + 1);
+      }
     }
 
     // Momentum : processus autorégressif tiré vers le rapport de forces.
@@ -238,11 +233,16 @@ export const placeholderEngine: SimulationEngine = {
         // --- Remplacements ---------------------------------------------------
         const subs = subPlan[side].get(k) ?? 0;
         for (let i = 0; i < subs; i++) {
-          const out = rng.weighted(outfield(side), (pl) => SUB_OUT_WEIGHT[pl.position]);
-          if (!out || bench[side].length === 0) break;
-          const samePosition = bench[side].filter((pl) => pl.position === out.position);
-          const incoming = rng.pick(samePosition.length ? samePosition : bench[side].filter((pl) => pl.position !== "GK"));
-          if (!incoming) break;
+          const change = chooseSubstitution(rng, {
+            onPitch: onPitch[side],
+            bench: bench[side],
+            enteredIds,
+            minute: clock(k).minute,
+            lead: score[side] - score[opp],
+          });
+          if (!change) break;
+          const { out, incoming } = change;
+          enteredIds.add(incoming.id);
           bench[side] = bench[side].filter((pl) => pl.id !== incoming.id);
           onPitch[side] = onPitch[side].map((pl) => (pl.id === out.id ? incoming : pl));
           push(

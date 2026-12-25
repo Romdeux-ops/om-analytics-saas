@@ -5,6 +5,7 @@
 import { parseMatchSheet, type EspnSheetSide, type SheetSide } from "@om/db/match-sheet";
 import { buildProbableLineup } from "@/src/lib/data/lineup";
 import { applyCustomLineup } from "@/src/lib/data/match-lineups";
+import { availablePlayersOf, staffLineups, withFormation, withStaffLineup } from "@/src/lib/lineup/edit";
 import { lineupFromLastMatch, officialLineup, placeStarters } from "@/src/lib/lineup/match-sheet";
 import { absenceSourceLabel, originLabel } from "@/src/lib/lineup/origin";
 import { areComplete, emptyLineup, lineupFromNames, rosterFromSquad } from "@/src/lib/lineup/typed";
@@ -134,6 +135,21 @@ check("une seule équipe saisie : l'autre reste vide, sans étiquette", oneSide.
 check("rien de saisi : aucun onze affirmé", applyCustomLineup(blank, null).home.starters.length === 0);
 
 check("étiquettes", originLabel("official").startsWith("Officiel") && ["staff", "last-match", "squad", undefined].every((o) => originLabel(o as never).startsWith("Probable")));
+
+// --- Corrections du staff ------------------------------------------------------
+const absent = probable.starters.find((s) => s.role === "RB")!.player;
+const declared = { ...probable, unavailable: [{ player: absent, reason: "injured" as const, source: "staff" as const }] };
+const reshaped = withFormation(declared, "4-3-3");
+const listed = [...reshaped.starters.map((s) => s.player.id), ...reshaped.substitutes.map((p) => p.id)];
+// Bug d'origine : changer de schéma remettait l'absent déclaré dans le onze.
+check("nouveau schéma : onze joueurs, sans l'absent déclaré", reshaped.starters.length === 11 && !listed.includes(absent.id));
+check("nouveau schéma : l'absent reste déclaré, et connu du club", reshaped.unavailable?.length === 1 && !!reshaped.allSquadPlayers?.some((p) => p.id === absent.id));
+check("choix d'un titulaire : l'absent n'est pas proposé", !availablePlayersOf(declared).some((p) => p.id === absent.id) && availablePlayersOf(probable).some((p) => p.id === absent.id));
+// Bug d'origine : corriger une équipe signait aussi l'autre du staff, et ouvrait ses notes sur un onze probable.
+const untouched: MatchLineups = { home: probable, away: lineupFromLastMatch(sheet.away, []), homeTeam: "H", awayTeam: "A" };
+const saved = staffLineups(withStaffLineup(untouched, "home", reshaped));
+check("enregistrement : seulement l'équipe corrigée", saved.home?.formation === "4-3-3" && !("away" in saved));
+check("relecture : l'autre équipe garde sa source", applyCustomLineup(untouched, saved).home.origin === "staff" && applyCustomLineup(untouched, saved).away.origin === "last-match");
 
 console.log(failures === 0 ? "\nTous les contrôles passent." : `\n${failures} contrôle(s) en échec.`);
 process.exit(failures === 0 ? 0 : 1);

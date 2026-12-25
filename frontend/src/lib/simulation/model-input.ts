@@ -5,7 +5,7 @@
  * (forces, Elo, avantage du domicile). Compositions, absences, repos et forme ESPN n'y entrent
  * pas : ils ne servent qu'à habiller le déroulé (noms des joueurs).
  */
-import { gridMeans, gridOutcome, predictFromParams, type ModelParams } from "@om/match-model";
+import { explainPrediction, gridMeans, gridOutcome, predictFromParams, type ModelParams, type PredictionExplanation } from "@om/match-model";
 import type { MatchModelInput, ModelTeamInfo } from "./types";
 
 function teamInfo(params: ModelParams, name: string): ModelTeamInfo {
@@ -72,6 +72,8 @@ export interface RealFixture {
 export interface SimulationModelData {
   /** Absent : match hors Ligue 1 ou club inconnu du modèle → aucune probabilité affichée. */
   main?: MatchModelInput;
+  /** Ce qui éloigne la prédiction de `main` de celle de deux clubs moyens sur terrain neutre. */
+  explanation?: PredictionExplanation;
   /** Autres affiches réelles de la journée encore à jouer, ou null si le calendrier réel est indisponible. */
   multiplex: RealFixture[] | null;
   /** Affiches de la journée déjà jouées : score réel, jamais simulé. */
@@ -88,9 +90,10 @@ export interface PlayedResult {
 export function buildSimulationModelData(params: ModelParams | null | undefined, home: string, away: string): SimulationModelData {
   const main = buildModelInput(params, home, away);
   if (!params || !main) return { main, multiplex: null };
+  const explanation = explainPrediction(params, home, away) ?? undefined;
   // Le multiplex réel n'a de sens que si le match affiché fait partie de la journée prédite.
   const inMatchday = params.fixtures.some((f) => f.home === home && f.away === away);
-  if (!inMatchday) return { main, multiplex: null };
+  if (!inMatchday) return { main, explanation, multiplex: null };
   const others = params.fixtures.filter((f) => !(f.home === home && f.away === away));
   const multiplex = others.flatMap((f) => {
     const model = buildModelInput(params, f.home, f.away);
@@ -98,5 +101,5 @@ export function buildSimulationModelData(params: ModelParams | null | undefined,
   });
   const played = (params.playedFixtures ?? []).map((f) => ({ home: f.home, away: f.away, homeGoals: f.homeScore, awayGoals: f.awayScore }));
   // Calendrier réel connu dès qu'il reste une affiche à jouer ou qu'une autre est déjà jouée.
-  return { main, multiplex: multiplex.length > 0 || played.length > 0 ? multiplex : null, played };
+  return { main, explanation, multiplex: multiplex.length > 0 || played.length > 0 ? multiplex : null, played };
 }

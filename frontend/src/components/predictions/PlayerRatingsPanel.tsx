@@ -89,8 +89,7 @@ export function PlayerRatingsPanel({ data }: PlayerRatingsPanelProps) {
         <p className="label text-ink/60">Notes des fans</p>
         <p className="display mt-3 text-5xl text-ink/40 md:text-7xl">Pas encore.</p>
         <p className="editorial mt-3 max-w-xl text-xl text-ink/70">
-          Les notes ouvrent <span className="capitalize">{formatDateTime(data.opensAt)}</span>, deux heures après le
-          coup d&apos;envoi.
+          Les notes ouvrent {formatDateTime(data.opensAt)}, deux heures après le coup d&apos;envoi.
         </p>
       </section>
     );
@@ -114,16 +113,11 @@ export function PlayerRatingsPanel({ data }: PlayerRatingsPanelProps) {
       <section>
         <SectionHeading
           title="Les notes des fans"
+          className="flex-wrap"
           subtitle={`${data.teamName ? shortTeamName(data.teamName) : "OM"} · de ${RATING_MIN} à ${RATING_MAX}, par demi-point`}
           action={
             <span className={cn("px-2 py-1", isOpen ? "bg-accent text-on-accent" : "bg-ink text-paper")}>
-              {isOpen ? (
-                <>
-                  Ouvert jusqu&apos;au <span className="capitalize">{formatDateTime(data.closesAt)}</span>
-                </>
-              ) : (
-                "Votes clos"
-              )}
+              {isOpen ? `Ouvert jusqu'au ${formatDateTime(data.closesAt)}` : "Votes clos"}
             </span>
           }
         />
@@ -164,15 +158,15 @@ export function PlayerRatingsPanel({ data }: PlayerRatingsPanelProps) {
 
         {isOpen && (
           <div className="mt-6 flex flex-wrap items-center gap-4 border-t-[6px] border-ink pt-4">
-            <Button onClick={handleSubmit} loading={saving} disabled={ratedCount === 0}>
-              {hasVoted ? "Mettre à jour mes notes" : "Valider mes notes"}
+            <Button onClick={handleSubmit} loading={saving} disabled={ratedCount === 0 && !hasVoted}>
+              {!hasVoted ? "Valider mes notes" : ratedCount === 0 ? "Retirer mes notes" : "Mettre à jour mes notes"}
             </Button>
             <span className="label text-ink/60">
               <span className="tabular">{ratedCount}</span> joueur{ratedCount > 1 ? "s" : ""} noté
               {ratedCount > 1 ? "s" : ""}
               {motm ? " · Homme du match choisi" : " · Pas d'homme du match"}
             </span>
-            {justSaved && <span className="label text-accent-text">● Notes enregistrées</span>}
+            {justSaved && <span className="label text-accent-text">● {ratedCount === 0 ? "Notes retirées" : "Notes enregistrées"}</span>}
             {!user && <span className="label text-ink/50">Connexion requise pour voter</span>}
           </div>
         )}

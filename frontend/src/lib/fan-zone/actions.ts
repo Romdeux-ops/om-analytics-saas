@@ -8,18 +8,16 @@ import {
   MAX_DEBATE_REPLY_LENGTH,
   MAX_REPLY_LENGTH,
 } from "./constants";
-
-function sanitizeContent(raw: string, maxLen: number): string {
-  return raw.trim().replace(/<[^>]*>/g, "").slice(0, maxLen);
-}
+import { sanitizeText } from "./sanitize";
+import type { PostedMessage } from "./types";
 
 export async function createMessageAction(
   roomId: number,
   content: string,
   parentId?: number | null,
-): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
+): Promise<{ ok: true; message: PostedMessage } | { ok: false; error: string }> {
   const maxLen = parentId ? MAX_REPLY_LENGTH : MAX_CONTENT_LENGTH;
-  const sanitized = sanitizeContent(content, maxLen);
+  const sanitized = sanitizeText(content, maxLen);
   if (!sanitized) {
     return {
       ok: false,
@@ -58,14 +56,14 @@ export async function createMessageAction(
       content: sanitized,
       parent_id: parentId ?? null,
     })
-    .select("id")
+    .select("id, content, created_at")
     .single();
 
   if (error) {
     return { ok: false, error: error.message };
   }
 
-  return { ok: true, id: data.id };
+  return { ok: true, message: data };
 }
 
 export async function toggleReactionAction(
@@ -173,7 +171,7 @@ export async function createReplyAction(
   roomId: number,
   parentId: number,
   content: string,
-): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
+): Promise<{ ok: true; message: PostedMessage } | { ok: false; error: string }> {
   return createMessageAction(roomId, content, parentId);
 }
 
@@ -237,7 +235,7 @@ export async function createDebatePostAction(
   parentId?: number | null,
 ): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
   const maxLen = parentId ? MAX_DEBATE_REPLY_LENGTH : MAX_DEBATE_POST_LENGTH;
-  const sanitized = sanitizeContent(content, maxLen);
+  const sanitized = sanitizeText(content, maxLen);
   if (!sanitized) {
     return {
       ok: false,

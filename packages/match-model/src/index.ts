@@ -2,3 +2,4 @@
 export * from "./grid";
 export * from "./params";
 export * from "./predict";
+export * from "./explain";
