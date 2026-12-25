@@ -54,6 +54,7 @@ export function PredictionCard({ data, hideLeaderboardLink = false, className }:
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-ink px-4 py-2">
         <p className="label text-ink/50">
           Score exact {PREDICTION_POINTS.exact} pts · Bon résultat {PREDICTION_POINTS.outcome} pt
+          {!data.isTracked && data.isOpen && " · Points non attribués automatiquement dans cette compétition"}
         </p>
         {!hideLeaderboardLink && (
           <Link
@@ -222,7 +223,9 @@ function ClosedPrediction({ data }: { data: MatchPredictionData }) {
             </div>
           ) : (
             <p className="label border-t border-ink pt-3 text-ink/50">
-              Points attribués dès que le résultat officiel est synchronisé.
+              {data.isTracked
+                ? "Points attribués dès que le résultat officiel est synchronisé."
+                : "Le résultat de cette compétition n'est plus suivi automatiquement : pas de points attribués pour l'instant."}
             </p>
           )}
         </div>

@@ -10,8 +10,6 @@ import {
 import { normalize } from "./text";
 
 const LA_PROVENCE_FEED = "https://www.laprovence.com/rss/om.xml";
-const GOOGLE_NEWS_FEED =
-  "https://news.google.com/rss/search?q=%22Olympique+de+Marseille%22+when:7d&hl=fr&gl=FR&ceid=FR:fr";
 
 /** Mentions obligatoires garantissant que l'article traite de l'équipe première ou du club OM. */
 const OM_MENTION =
@@ -53,8 +51,6 @@ interface RssItem {
   description?: string;
   pubDate?: string;
   category?: string | string[];
-  enclosure?: { "@_url"?: string };
-  source?: string | { "#text"?: string };
 }
 
 async function fetchFeed(url: string): Promise<RssItem[]> {
@@ -65,8 +61,6 @@ async function fetchFeed(url: string): Promise<RssItem[]> {
 }
 
 const clean = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
-const textOf = (value: string | { "#text"?: string } | undefined) =>
-  clean(typeof value === "string" ? value : value?.["#text"]);
 
 function articleId(url: string): string {
   return `article-${createHash("sha1").update(url).digest("hex").slice(0, 16)}`;
@@ -102,33 +96,7 @@ async function fetchLaProvence(): Promise<NewsItemRecord[]> {
         url,
         source: "La Provence",
         category: categorize(title, excerpt ?? ""),
-        imageUrl: item.enclosure?.["@_url"] ?? null,
-        publishedAt,
-      },
-    ];
-  });
-}
-
-async function fetchGoogleNews(): Promise<NewsItemRecord[]> {
-  const items = await fetchFeed(GOOGLE_NEWS_FEED);
-  return items.flatMap((item): NewsItemRecord[] => {
-    const url = clean(item.link);
-    const source = textOf(item.source) || "Presse";
-    const rawTitle = clean(item.title);
-    const title = rawTitle.endsWith(` - ${source}`) ? rawTitle.slice(0, -(source.length + 3)) : rawTitle;
-    const publishedAt = toDate(item.pubDate);
-    if (!url || !title || !publishedAt || !isQualityPressSource(source) || isExcluded(title)) {
-      return [];
-    }
-    return [
-      {
-        id: articleId(textOf(item.guid) || url),
-        kind: "article",
-        title,
-        excerpt: null,
-        url,
-        source,
-        category: categorize(title),
+        // Les photos de presse ont leurs propres auteurs : elles ne sont pas reprises.
         imageUrl: null,
         publishedAt,
       },
@@ -139,27 +107,15 @@ async function fetchGoogleNews(): Promise<NewsItemRecord[]> {
 /**
  * Articles de presse publiés depuis `since`, sources de la liste blanche uniquement,
  * sans doublons entre eux ni avec les articles de qualité déjà en base.
- * La Provence passe en premier (image + extrait), puis Google News du plus ancien au plus récent :
- * pour une même info, on garde la première source qui l'a publiée.
+ * Du plus ancien au plus récent : pour une même info, on garde le premier article publié.
  */
 export async function fetchPressArticles(
   existing: NewsItemRecord[],
   since: Date,
 ): Promise<NewsItemRecord[]> {
-  const [laProvence, google] = await Promise.allSettled([fetchLaProvence(), fetchGoogleNews()]);
-  if (laProvence.status === "rejected" && google.status === "rejected") {
-    throw new Error(`Aucun flux RSS disponible : ${laProvence.reason} / ${google.reason}`);
-  }
-  for (const result of [laProvence, google]) {
-    if (result.status === "rejected") console.warn("⚠ Flux RSS indisponible :", result.reason);
-  }
-
   const byDate = (a: NewsItemRecord, b: NewsItemRecord) => a.publishedAt.localeCompare(b.publishedAt);
   const cutoff = since.toISOString();
-  const candidates = [
-    ...(laProvence.status === "fulfilled" ? laProvence.value.sort(byDate) : []),
-    ...(google.status === "fulfilled" ? google.value.sort(byDate) : []),
-  ].filter((item) => item.publishedAt >= cutoff);
+  const candidates = (await fetchLaProvence()).sort(byDate).filter((item) => item.publishedAt >= cutoff);
 
   const kept = existing.filter((item) => item.kind === "article" && isQualityPressSource(item.source));
   const keptIds = new Set(kept.map((item) => item.id));

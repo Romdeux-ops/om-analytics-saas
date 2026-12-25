@@ -1,7 +1,7 @@
 /** Contrôles de l'heure de synchro affichée et des fenêtres de prono. Usage : `bun run scripts/check-freshness.ts`. */
 import { hasKickedOff, ratingWindow } from "@/src/lib/predictions/window";
 import { joinLabels, stageLabel } from "@/src/lib/ui/fixture";
-import { describeFreshness } from "@/src/lib/ui/freshness";
+import { describeFreshness, describeFrozen } from "@/src/lib/ui/freshness";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -18,6 +18,8 @@ check("synchro de la veille, moins de 12 h", plain(describeFreshness(["2026-12-1
 check("plus de 12 h : avertissement", describeFreshness(["2026-12-13T21:58:00Z"], now).state === "stale" && text("2026-12-13T21:58:00Z") === "Pas de mise à jour depuis le 13 décembre à 22 h 58", text("2026-12-13T21:58:00Z"));
 check("plusieurs compétitions : la plus ancienne compte", describeFreshness(["2026-12-14T21:58:00Z", "2026-12-12T10:00:00Z"], now).state === "stale");
 check("compétition jamais synchronisée : données de secours", describeFreshness(["2026-12-14T21:58:00Z", null], now).state === "fallback");
+
+check("compétition arrêtée : dite telle quelle, avec sa date", describeFrozen("Europa League", "2026-12-25T09:00:00Z") === "Europa League : plus de mise à jour automatique depuis le 25 décembre 2026" && describeFrozen("Coupe", null).includes("données de secours"));
 
 const started = { date: new Date(Date.now() - 3 * 3_600_000), postponed: false };
 check("match commencé : pronos clos, notes ouvertes", hasKickedOff(started) && ratingWindow(started) === "open");

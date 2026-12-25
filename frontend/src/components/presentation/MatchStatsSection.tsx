@@ -3,13 +3,9 @@ import type { MatchReport } from "@/src/lib/match/report";
 
 const percent = (n: number) => `${n.toLocaleString("fr-FR")}\u00a0%`;
 
-/** Statistiques du match, sous le score : domicile à gauche, extérieur à droite. */
+/** Statistiques du match, sous le score, quand une source les donne : domicile à gauche, extérieur à droite. */
 export function MatchStatsSection({ stats }: { stats: MatchReport["stats"] }) {
-  if (!stats) {
-    return (
-      <p className="editorial text-lg text-ink/60">La source n&apos;a pas publié les statistiques de ce match.</p>
-    );
-  }
+  if (!stats) return null;
   const { home, away } = stats;
   return (
     <section aria-label="Statistiques du match">

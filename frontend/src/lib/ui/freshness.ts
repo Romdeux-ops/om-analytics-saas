@@ -30,3 +30,10 @@ export function describeFreshness(syncedAt: readonly (string | null)[], now = ne
     ? { state: "stale", text: `Pas de mise à jour depuis ${today ? clock(date) : `le ${day} à ${clock(date)}`}`, syncedAt: oldest }
     : { state: "fresh", text: `Données à jour ${when}`, syncedAt: oldest };
 }
+
+/** Compétition sans source automatique : son tableau s'est arrêté à la dernière synchro, ou aux données de secours. */
+export function describeFrozen(label: string, syncedAt: string | null): string {
+  if (!syncedAt) return `${label} : données de secours, sans mise à jour automatique`;
+  const day = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: PARIS_TZ }).format(new Date(syncedAt));
+  return `${label} : plus de mise à jour automatique depuis le ${day}`;
+}

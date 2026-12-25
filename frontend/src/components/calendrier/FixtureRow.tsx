@@ -1,5 +1,6 @@
 import { ResultMark, type ResultLetter } from "@/src/components/ui/ResultMark";
 import { getCompetition } from "@/src/lib/data/competitions";
+import { isResultMissing } from "@/src/lib/match/tracking";
 import type { CalendarFixture } from "@/src/lib/types/fixture";
 import { cn } from "@/src/lib/ui/cn";
 import { joinLabels, stageLabel } from "@/src/lib/ui/fixture";
@@ -90,7 +91,7 @@ export function FixtureRow({ fixture, showCompetition = false }: FixtureRowProps
         {result ? (
           <ResultMark result={result} />
         ) : (
-          <span className="label border border-ink px-1.5 py-0.5">{fixture.postponed ? "Reporté" : "À venir"}</span>
+          <span className="label border border-ink px-1.5 py-0.5">{fixture.postponed ? "Reporté" : isResultMissing(fixture) ? "Non suivi" : "À venir"}</span>
         )}
         <span className="flex items-center gap-2">
           {fixture.played && fixture.isSimulated && <span className="label text-accent-text">Simulé</span>}

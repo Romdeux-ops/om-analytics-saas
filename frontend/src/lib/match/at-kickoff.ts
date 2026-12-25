@@ -5,7 +5,7 @@
 import type { CompetitionId } from "@/src/lib/types/competition";
 import type { StandingRow } from "@/src/lib/types/standing";
 import { tableOf, type SeasonMatch, type TeamProfile } from "@/src/lib/preview/season-stats";
-import { summarizeForm, type TeamFormData } from "@/src/lib/data/team-form";
+import { summarizeForm, type TeamFormData } from "@/src/lib/match/form";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 
 /** Phase de ligue de l'Europa League : huit matchs par club, puis les tours à élimination directe. */
@@ -38,12 +38,10 @@ export function standingsAtKickoff(league: readonly TeamProfile[], today: readon
   }));
 }
 
-/** Même contenu que la forme du jour : cinq matchs en Ligue 1, tous les matchs en Europa League. */
-export function formAtKickoff({ team, matches }: TeamProfile, competition: CompetitionId): TeamFormData {
+/** Cinq matchs en Ligue 1, tous les matchs en Europa League. */
+export function formAtKickoff({ matches }: TeamProfile, competition: CompetitionId): TeamFormData {
   const isEuropa = competition === "europa";
   return summarizeForm(
-    team,
-    team,
     matches.slice(0, isEuropa ? undefined : FORM_MATCHES).map((m) => ({
       id: m.id,
       date: m.date,
@@ -54,7 +52,6 @@ export function formAtKickoff({ team, matches }: TeamProfile, competition: Compe
       scoreAgainst: m.goalsAgainst,
       scoreFormatted: m.isHome ? `${m.goalsFor} - ${m.goalsAgainst}` : `${m.goalsAgainst} - ${m.goalsFor}`,
       result: m.result,
-      competition: isEuropa ? "Europa League" : "Ligue 1",
     })),
   );
 }

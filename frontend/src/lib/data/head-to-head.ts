@@ -3,7 +3,7 @@ import type { SeasonMatch } from "@/src/lib/preview/season-stats";
 
 /**
  * Confrontations en Ligue 1 avant une date, de la plus récente à la plus ancienne :
- * historique versionné du modèle (depuis 2014) pour les saisons passées, matchs ESPN pour la saison en cours.
+ * historique versionné du modèle (depuis 2014) pour les saisons passées, résultats synchronisés pour la saison en cours.
  */
 export async function getLigue1HeadToHead(
   a: string,

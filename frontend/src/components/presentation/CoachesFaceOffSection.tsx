@@ -27,9 +27,7 @@ export const CoachesFaceOffSection = memo(function CoachesFaceOffSection({
       <SectionHeading
         index="04"
         title="Le duel des bancs"
-        subtitle={
-          finished ? "Schéma et style observés avant ce match" : "Schéma et style observés sur les matchs joués cette saison"
-        }
+        subtitle={homeCoach.style || awayCoach.style ? "Style observé sur les matchs joués cette saison" : "Les entraîneurs des deux équipes"}
       />
 
       <div className="grid md:grid-cols-2">
@@ -51,7 +49,7 @@ function CoachColumn({
   isHome: boolean;
   finished: boolean;
 }) {
-  const { formation, style } = coach;
+  const { style } = coach;
   return (
     <article className={cn("flex flex-col", isHome ? "md:border-r md:border-ink md:pr-8" : "mt-10 md:mt-0 md:pl-8")}>
       <p className="label text-ink/60">
@@ -61,23 +59,12 @@ function CoachColumn({
         {coach.name ?? (finished ? "Nom non conservé" : "Non renseigné")}
       </h4>
 
-      <div className="mt-5 grid grid-cols-[auto_1fr] border-y border-ink">
-        <div className="border-r border-ink py-3 pr-5">
-          <span className="label block text-ink/60">Schéma</span>
-          <span className="display text-4xl tabular text-accent-text">{formation?.formation ?? "—"}</span>
-          {formation && (
-            <span className="mt-0.5 block text-[11px] text-ink/60">
-              {formation.uses} des {formation.sample} derniers matchs
-            </span>
-          )}
-        </div>
-        <div className="py-3 pl-5">
+      {style && (
+        <div className="mt-5 border-y border-ink py-3">
           <span className="label block text-ink/60">Style de jeu</span>
-          <span className="mt-1 block text-sm font-bold uppercase leading-snug">
-            {style?.label ?? "Pas encore assez de matchs"}
-          </span>
+          <span className="mt-1 block text-sm font-bold uppercase leading-snug">{style.label}</span>
         </div>
-      </div>
+      )}
 
       {style && (
         <dl className="mt-3">

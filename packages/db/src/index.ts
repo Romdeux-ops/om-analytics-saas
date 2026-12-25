@@ -19,7 +19,6 @@ export {
 export {
   getSquad,
   getCoach,
-  getSquadTotalMarketValue,
   getSquadPageData,
   type PlayerView,
   type SquadPageData,
@@ -29,6 +28,9 @@ export {
   upsertFootballSnapshot,
   getSimulationParams,
   upsertSimulationParams,
+  getLigue1Season,
+  upsertLigue1Season,
+  type Ligue1SeasonMatch,
   appendPredictionLog,
   getPredictionLog,
   getPredictionLogFor,

@@ -11,18 +11,16 @@ export const revalidate = 60;
 
 export const metadata: Metadata = pageMetadata({
   title: "Effectif",
-  description: "L'effectif de l'Olympique de Marseille : joueurs par poste, statistiques et valeurs marchandes.",
+  description: "L'effectif de l'Olympique de Marseille : les joueurs par poste et les notes des supporters.",
   path: "/effectif",
 });
 
 export default async function EffectifPage() {
-  const [{ squad, coach, totalMarketValue }, fanRatings] = await Promise.all([
+  const [{ squad, coach }, fanRatings] = await Promise.all([
     getOmSquadPageData(),
     getSeasonFanRatings(),
   ]);
   const season = formatSeason();
-  // Les stats joueurs ne suivent pas forcément le classement : on date le tableau d'après elles.
-  const statsMatchday = Math.max(0, ...squad.map((p) => p.matchesPlayed));
 
   return (
     <div>
@@ -37,11 +35,10 @@ export default async function EffectifPage() {
 
       <CoachCard
         coachName={coach}
-        totalMarketValue={totalMarketValue}
         playerCount={squad.length}
         season={season}
       />
-      <SquadTable players={squad} season={season} matchday={statsMatchday} fanRatings={fanRatings} />
+      <SquadTable players={squad} season={season} fanRatings={fanRatings} />
     </div>
   );
 }

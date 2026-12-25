@@ -7,6 +7,7 @@ import { buildProbableLineup } from "@/src/lib/data/lineup";
 import { applyCustomLineup } from "@/src/lib/data/match-lineups";
 import { lineupFromLastMatch, officialLineup, placeStarters } from "@/src/lib/lineup/match-sheet";
 import { absenceSourceLabel, originLabel } from "@/src/lib/lineup/origin";
+import { areComplete, emptyLineup, lineupFromNames, rosterFromSquad } from "@/src/lib/lineup/typed";
 import { rateablePlayersOf } from "@/src/lib/predictions/rateable";
 import type { MatchLineups, PlayerPosition, RosterPlayer } from "@/src/lib/types/lineup";
 
@@ -117,6 +118,21 @@ const beforeSheet = applyCustomLineup(lineups(probable), { home: edited }).home;
 const afterSheet = applyCustomLineup(lineups(officialLineup(sheet.home, squad)), { home: edited }).home;
 check("avant la feuille : la correction du staff l'emporte", beforeSheet.origin === "staff" && beforeSheet.formation === "4-4-2");
 check("feuille publiée : elle l'emporte, les absents déclarés restent", afterSheet.origin === "official" && afterSheet.formation === "4-2-3-1" && afterSheet.unavailable?.length === 1);
+
+// --- Saisie de la rédaction ----------------------------------------------------
+const om = rosterFromSquad([{ id: "uuid-9", name: "Amine Gouiri", jerseyNumber: 9, position: "FWD", positionLabel: "Avant-centre", age: 26 }]);
+const names = ["1 Gardien Test", ...Array.from({ length: 9 }, (_, i) => `Titulaire Numéro${i}`), "  amine   GOUIRI ", "", "22. Banc Un", "Banc Deux", "Banc Deux"];
+const typed = lineupFromNames(names.join("\n"), "4-2-3-1", om)!;
+check("noms saisis : onze titulaires dans l'ordre des postes, puis le banc, sans doublon", typed.starters.length === 11 && typed.starters[0].role === "GK" && typed.starters[10].role === "ST" && typed.substitutes.map((p) => p.displayName).join() === "Banc Un,Banc Deux");
+check("numéro lu quand il est donné", typed.starters[0].player.jersey === 1 && typed.substitutes[0].jersey === 22 && typed.substitutes[1].jersey === null);
+check("joueur de l'effectif reconnu : même identifiant, même numéro", typed.starters[10].player.id === "uuid-9" && typed.starters[10].player.jersey === 9);
+check("identifiants distincts, 64 caractères au plus", new Set([...typed.starters.map((s) => s.player.id), ...typed.substitutes.map((p) => p.id)]).size === 13 && lineupFromNames(names.map((n) => n && `${n} ${"x".repeat(90)}`).join("\n"), "4-3-3", [])!.starters.every((s) => s.player.id.length <= 64));
+check("moins de onze noms : refusé", lineupFromNames(names.slice(0, 8).join("\n"), "4-3-3", om) === null);
+const blank: MatchLineups = { home: emptyLineup(om), away: emptyLineup(), homeTeam: "Marseille", awayTeam: "A" };
+const oneSide = applyCustomLineup(blank, { home: { ...emptyLineup(om), ...typed }, away: emptyLineup() });
+check("une seule équipe saisie : l'autre reste vide, sans étiquette", oneSide.home.origin === "staff" && oneSide.away.origin === undefined && !areComplete(oneSide));
+check("rien de saisi : aucun onze affirmé", applyCustomLineup(blank, null).home.starters.length === 0);
+
 check("étiquettes", originLabel("official").startsWith("Officiel") && ["staff", "last-match", "squad", undefined].every((o) => originLabel(o as never).startsWith("Probable")));
 
 console.log(failures === 0 ? "\nTous les contrôles passent." : `\n${failures} contrôle(s) en échec.`);

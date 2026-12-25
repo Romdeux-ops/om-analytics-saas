@@ -76,7 +76,6 @@ om-analytics-saas/
 │   └── football-sync/          # Scripts d'ingestion & synchronisation de données
 │       ├── src/
 │       │   ├── football-data.ts# Connecteur API Football-Data
-│       │   ├── espn.ts         # Connecteur API ESPN
 │       │   ├── news.ts         # Récupération et scoring des actualités
 │       │   └── index.ts        # Script principal de synchronisation
 ├── Backend/                    # Companion engine Django / Python (recherches & prototypes)
@@ -91,7 +90,7 @@ om-analytics-saas/
 - **Frontend** : [Next.js 16](https://nextjs.org/) (App Router), [React 19.2](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Tailwind CSS 4](https://tailwindcss.com/), [Framer Motion](https://www.framer.com/motion/), [Lucide React](https://lucide.dev/)
 - **Base de Données & ORM** : [PostgreSQL](https://www.postgresql.org/), [Supabase](https://supabase.com/), [Drizzle ORM](https://orm.drizzle.team/)
 - **Gestionnaire de Paquets & Runtime** : [Bun](https://bun.sh/)
-- **APIs & Données Externes** : Football-Data.org API, ESPN API, flux d'actualités sportives
+- **APIs & Données Externes** : Football-Data.org API (Ligue 1), flux d'actualités sportives
 - **Automatisation & CI/CD** : GitHub Actions, déclenché à l'heure par Supabase Cron ([fonctionnement de la synchro](docs/synchro-football.md))
 
 ---
@@ -180,7 +179,7 @@ L'application sera accessible sur [http://localhost:3000](http://localhost:3000)
 | `bun run model:europe` | Compare la simulation de fin de saison à la projection des points (`docs/course-europe-resultats.md`) |
 | `bun run season:check` | Contrôle le départage officiel et la simulation de fin de saison |
 | `bun run season:check-projection` | Contrôle la projection « La course à l'Europe » et sa table, sur une base embarquée |
-| `bun run data:audit` | Compare la base, les instantanés synchronisés et ESPN (calendrier, classement, effectif) et affiche les écarts ; `--out fichier.md` écrit le rapport. Lancé chaque jour par `audit-data.yml`, qui ouvre une issue en cas d'écart |
+| `bun run data:audit` | Compare la base et les instantanés synchronisés, et affiche les écarts ; `--out fichier.md` écrit le rapport. Lancé chaque jour par `audit-data.yml`, qui ouvre une issue en cas d'écart |
 | `bun run football:sync:press` | Synchronise et filtre les actualités de presse |
 
 Sur chaque PR, GitHub Actions lance le lint, TypeScript, les scripts de contrôle et le build (`.github/workflows/checks.yml`). Le contrôle du moteur de simulation (`frontend/scripts/check-simulation.ts`), plus long, ne tourne que si le moteur ou le modèle changent (`.github/workflows/checks-simulation.yml`).

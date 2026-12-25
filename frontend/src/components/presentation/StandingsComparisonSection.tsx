@@ -3,6 +3,7 @@
 import { memo } from "react";
 import { ZONE_META } from "@/src/components/classement/standing-cells";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
+import { sourceDate } from "@/src/lib/lineup/origin";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 import { cn } from "@/src/lib/ui/cn";
 import type { StandingRow } from "@/src/lib/types/standing";
@@ -15,6 +16,8 @@ interface StandingsComparisonSectionProps {
   competition?: "ligue1" | "europa" | "coupe";
   /** Classement recalculé au coup d'envoi, et non celui du jour. */
   atKickoff?: boolean;
+  /** Dernière mise à jour d'un classement qui ne bouge plus. */
+  frozenAt?: string | null;
 }
 
 function zoneStatus(standing: StandingRow, isEuropa: boolean): string {
@@ -37,6 +40,7 @@ export const StandingsComparisonSection = memo(function StandingsComparisonSecti
   awayTeamName,
   competition = "ligue1",
   atKickoff = false,
+  frozenAt = null,
 }: StandingsComparisonSectionProps) {
   const homeShort = shortTeamName(homeTeamName);
   const awayShort = shortTeamName(awayTeamName);
@@ -54,7 +58,7 @@ export const StandingsComparisonSection = memo(function StandingsComparisonSecti
           atKickoff
             ? "Au coup d'envoi · recalculé sur les résultats de la saison"
             : isEuropa
-            ? "Phase de ligue UEFA (36 clubs) · position officielle"
+            ? `Phase de ligue UEFA (36 clubs) · ${frozenAt ? `classement arrêté au ${sourceDate(frozenAt)}` : "classement de secours, non mis à jour"}`
             : competition === "coupe"
               ? "En championnat, cette saison"
               : "Position officielle, points et bilan des deux clubs"

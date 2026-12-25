@@ -1,7 +1,7 @@
 import type { ProbableLineup } from "@/src/lib/types/lineup";
 import type { RateablePlayer } from "./types";
 
-/** Clé de rapprochement entre noms ESPN (notes) et noms de l'effectif en base. */
+/** Clé de rapprochement entre noms des compositions (notes) et noms de l'effectif en base. */
 export function normalizePlayerName(name: string): string {
   return name
     .normalize("NFD")

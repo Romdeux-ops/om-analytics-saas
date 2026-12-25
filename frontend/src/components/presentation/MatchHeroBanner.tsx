@@ -8,7 +8,7 @@ import { formatKickoffLong, joinLabels } from "@/src/lib/ui/fixture";
 import { simulationLock } from "@/src/components/presentation/simulation-lock";
 import { cn } from "@/src/lib/ui/cn";
 import type { MatchPresentationData } from "@/src/lib/data/match-presentation";
-import type { FormResultType } from "@/src/lib/data/team-form";
+import type { FormResultType } from "@/src/lib/match/form";
 import { resultFor, type MatchReport, type ScorerLine } from "@/src/lib/match/report";
 
 interface MatchHeroBannerProps {
@@ -40,7 +40,7 @@ export const MatchHeroBanner = memo(function MatchHeroBanner({ data, onLaunchSim
         {report ? (
           <FinalFooter data={data} report={report} />
         ) : data.phase === "during" ? (
-          <DuringFooter resultPending={data.resultPending} />
+          <DuringFooter resultPending={data.resultPending} isTracked={data.isTracked} />
         ) : (
           <>
             <p className="label text-ink/60">Avant-match</p>
@@ -65,14 +65,16 @@ export const MatchHeroBanner = memo(function MatchHeroBanner({ data, onLaunchSim
 });
 
 /** Le site ne suit pas le score en direct : on le dit, plutôt que d'afficher un 0-0. */
-function DuringFooter({ resultPending }: { resultPending: boolean }) {
+function DuringFooter({ resultPending, isTracked }: { resultPending: boolean; isTracked: boolean }) {
   return (
     <>
       <p className={cn("label px-2 py-1", resultPending ? "border border-dashed border-ink" : "bg-live text-on-accent")}>
-        {resultPending ? "Résultat en attente" : "Match commencé"}
+        {!resultPending ? "Match commencé" : isTracked ? "Résultat en attente" : "Résultat non suivi"}
       </p>
       <p className="editorial text-lg leading-snug text-ink/70">
-        {resultPending
+        {!isTracked
+          ? "Les résultats de cette compétition ne sont plus mis à jour automatiquement ici."
+          : resultPending
           ? "Le match devrait être terminé. Le score s'affichera dès que la source l'aura publié."
           : "Pas de score en direct ici : le résultat s'affichera après le coup de sifflet final."}
       </p>
@@ -117,11 +119,10 @@ function FinalScore({ data, report }: { data: MatchPresentationData; report: Mat
         <ScoreHalf name={home} goals={report.score.home} scorers={report.scorers.home} align="left" />
         <ScoreHalf name={away} goals={report.score.away} scorers={report.scorers.away} align="right" />
       </div>
-      {report.missingGoals > 0 && (
+      {/* Sans aucun buteur, la source ne les suit pas : rien à signaler match après match. */}
+      {report.missingGoals > 0 && report.missingGoals < total && (
         <p className="label border-t border-ink/20 py-2 text-ink/60">
-          {report.missingGoals === total
-            ? "Buteurs non publiés par la source"
-            : `Buteurs incomplets : la source ne détaille que ${total - report.missingGoals} but${total - report.missingGoals > 1 ? "s" : ""} sur ${total}`}
+          {`Buteurs incomplets : la source ne détaille que ${total - report.missingGoals} but${total - report.missingGoals > 1 ? "s" : ""} sur ${total}`}
         </p>
       )}
     </>
@@ -177,13 +178,15 @@ function ScoreHalf({
 /** Face-à-face en split-screen : deux moitiés séparées par la ligne médiane. */
 function Poster({ data }: { data: MatchPresentationData }) {
   const { match, homeStanding, awayStanding, homeForm, awayForm, statsLabel } = data;
+  // Un classement arrêté est montré plus bas, avec sa date.
+  const rankOf = (row: typeof homeStanding) => (row && data.isTracked ? `${row.rank}e · ${row.points} pts` : null);
   return (
     <div className="relative grid md:grid-cols-2">
       <TeamHalf
         name={match.home_team_name}
         side="Domicile"
         align="left"
-        standing={homeStanding ? `${homeStanding.rank}e · ${homeStanding.points} pts` : null}
+        standing={rankOf(homeStanding)}
         form={homeForm.formSequence}
         formTitle={`Forme (${statsLabel})`}
       />
@@ -191,7 +194,7 @@ function Poster({ data }: { data: MatchPresentationData }) {
         name={match.away_team_name}
         side="Extérieur"
         align="right"
-        standing={awayStanding ? `${awayStanding.rank}e · ${awayStanding.points} pts` : null}
+        standing={rankOf(awayStanding)}
         form={awayForm.formSequence}
         formTitle={`Forme (${statsLabel})`}
       />

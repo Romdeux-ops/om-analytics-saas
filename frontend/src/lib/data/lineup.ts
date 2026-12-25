@@ -1,4 +1,3 @@
-import { unstable_cache } from "next/cache";
 import { injuredIn } from "@/src/lib/lineup/origin";
 import type {
   Formation,
@@ -8,40 +7,12 @@ import type {
   RosterPlayer,
 } from "@/src/lib/types/lineup";
 
-// ---------------------------------------------------------------------------
-// ESPN Team ID mapping (subset of football-sync/teams.ts)
-// ---------------------------------------------------------------------------
-
-const ESPN_TEAM_IDS: Record<string, { id: string; league: string }> = {
-  // Ligue 1 2026-2027
-  Angers:       { id: "7868", league: "fra.1" },
-  Auxerre:      { id: "172",  league: "fra.1" },
-  Brest:        { id: "6997", league: "fra.1" },
-  "Le Havre":   { id: "3236", league: "fra.1" },
-  "Le Mans":    { id: "2697", league: "fra.1" },
-  Lens:         { id: "175",  league: "fra.1" },
-  Lille:        { id: "166",  league: "fra.1" },
-  Lorient:      { id: "273",  league: "fra.1" },
-  Lyon:         { id: "167",  league: "fra.1" },
-  Marseille:    { id: "176",  league: "fra.1" },
-  Monaco:       { id: "174",  league: "fra.1" },
-  Nice:         { id: "2502", league: "fra.1" },
-  "Paris FC":   { id: "6851", league: "fra.1" },
-  "Paris-SG":   { id: "160",  league: "fra.1" },
-  Rennes:       { id: "169",  league: "fra.1" },
-  Strasbourg:   { id: "180",  league: "fra.1" },
-  Toulouse:     { id: "179",  league: "fra.1" },
-  Troyes:       { id: "170",  league: "fra.1" },
-  // Europa League 2026-2027
-  "Beşiktaş":       { id: "1895", league: "uefa.europa" },
-  Olympiacos:       { id: "435",  league: "uefa.europa" },
-  "Sturm Graz":     { id: "3746", league: "uefa.europa" },
-  Leverkusen:       { id: "131",  league: "uefa.europa" },
-  "Levski Sofia":   { id: "490",  league: "uefa.europa" },
-  Celta:            { id: "85",   league: "uefa.europa" },
-  Celtic:           { id: "256",  league: "uefa.europa" },
-  Anderlecht:       { id: "441",  league: "uefa.europa" },
-};
+/** Noms employés partout sur le site : Ligue 1, puis adversaires en Europa League. */
+const CLUBS = [
+  "Angers", "Auxerre", "Brest", "Le Havre", "Le Mans", "Lens", "Lille", "Lorient", "Lyon",
+  "Marseille", "Monaco", "Nice", "Paris FC", "Paris-SG", "Rennes", "Strasbourg", "Toulouse", "Troyes",
+  "Beşiktaş", "Olympiacos", "Sturm Graz", "Leverkusen", "Levski Sofia", "Celta", "Celtic", "Anderlecht",
+];
 
 const ALIASES: Record<string, string> = {
   "Olympique de Marseille": "Marseille",
@@ -88,90 +59,24 @@ const ALIASES: Record<string, string> = {
 };
 
 export function resolveTeamName(name: string): string {
-  if (ESPN_TEAM_IDS[name]) return name;
+  if (CLUBS.includes(name)) return name;
   if (ALIASES[name]) return ALIASES[name];
   const trimmed = name.trim();
-  if (ESPN_TEAM_IDS[trimmed]) return trimmed;
+  if (CLUBS.includes(trimmed)) return trimmed;
   if (ALIASES[trimmed]) return ALIASES[trimmed];
 
   const lower = trimmed.toLowerCase();
   for (const [alias, target] of Object.entries(ALIASES)) {
     if (alias.toLowerCase() === lower) return target;
   }
-  for (const canon of Object.keys(ESPN_TEAM_IDS)) {
+  for (const canon of CLUBS) {
     if (canon.toLowerCase() === lower || lower.includes(canon.toLowerCase())) return canon;
   }
   return name;
 }
 
 // ---------------------------------------------------------------------------
-// ESPN Roster Fetching (inline — pas de dépendance vers football-sync)
-// ---------------------------------------------------------------------------
-
-const ESPN_BASE = "https://site.web.api.espn.com/apis";
-
-interface EspnStat { name: string; value?: number | null }
-interface EspnStatCat { name: string; stats: EspnStat[] }
-
-function espnStatValue(cats: EspnStatCat[] | undefined, catName: string, statName: string): number {
-  if (!cats) return 0;
-  const cat = cats.find((c) => c.name === catName);
-  const stat = cat?.stats.find((s) => s.name === statName);
-  return typeof stat?.value === "number" ? stat.value : 0;
-}
-
-function normPosition(pos?: { name?: string; displayName?: string }): { position: PlayerPosition; label: string } {
-  const name = pos?.name?.toLowerCase() ?? "";
-  if (name.includes("goalkeeper") || name.includes("goal")) return { position: "GK", label: pos?.displayName ?? "GK" };
-  if (name.includes("defender") || name.includes("back")) return { position: "DEF", label: pos?.displayName ?? "Defender" };
-  if (name.includes("forward") || name.includes("striker") || name.includes("winger")) return { position: "FWD", label: pos?.displayName ?? "Forward" };
-  return { position: "MID", label: pos?.displayName ?? "Midfielder" };
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function parseEspnAthlete(athlete: any): RosterPlayer {
-  const { position, label } = normPosition(athlete.position);
-  const cats = athlete.statistics?.splits?.categories;
-  const appearances = espnStatValue(cats, "general", "appearances");
-  const subIns = espnStatValue(cats, "general", "subIns");
-
-  return {
-    id: athlete.id,
-    displayName: athlete.displayName ?? "",
-    shortName: athlete.shortName ?? "",
-    jersey: athlete.jersey ? Number(athlete.jersey) : null,
-    position,
-    positionLabel: label,
-    age: athlete.age ?? 0,
-    nationality: athlete.citizenship ?? "",
-    headshotUrl: athlete.headshot?.href ?? null,
-    appearances,
-    subIns,
-    starts: Math.max(0, appearances - subIns),
-    goals: espnStatValue(cats, "offensive", "totalGoals"),
-    assists: espnStatValue(cats, "offensive", "goalAssists"),
-    saves: espnStatValue(cats, "goalKeeping", "saves"),
-    isInjured:
-      (athlete.injuries?.length ?? 0) > 0 ||
-      athlete.status?.type === "injury" ||
-      athlete.status?.name?.toLowerCase() === "injured",
-  };
-}
-
-async function fetchEspnRoster(espnTeamId: string, league: string): Promise<RosterPlayer[]> {
-  const url = `${ESPN_BASE}/site/v2/sports/soccer/${league}/teams/${espnTeamId}/roster`;
-  const res = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
-  });
-  if (!res.ok) throw new Error(`ESPN roster ${espnTeamId} (${league}) → HTTP ${res.status}`);
-  const data = await res.json();
-  return (data.athletes ?? []).map(parseEspnAthlete).sort(
-    (a: RosterPlayer, b: RosterPlayer) => b.appearances - a.appearances,
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Lineup Builder (inline)
+// Onze de départ
 // ---------------------------------------------------------------------------
 
 interface FormationSlot {
@@ -438,28 +343,4 @@ export function buildProbableLineup(
     unavailable,
     allSquadPlayers: roster,
   };
-}
-
-// ---------------------------------------------------------------------------
-// Public API (server-side, cached)
-// ---------------------------------------------------------------------------
-
-/** Effectif d'un club, avec ses statistiques de la saison. Cache 1 h. */
-export async function getTeamRoster(teamName: string): Promise<RosterPlayer[]> {
-  const canonicalName = resolveTeamName(teamName);
-  const entry = ESPN_TEAM_IDS[canonicalName];
-  if (!entry) {
-    throw new Error(`Équipe "${teamName}" (résolue en "${canonicalName}") non trouvée dans ESPN_TEAM_IDS`);
-  }
-
-  return unstable_cache(
-    () => fetchEspnRoster(entry.id, entry.league),
-    [`roster-${canonicalName}`],
-    { revalidate: 3600, tags: ["lineups"] },
-  )();
-}
-
-/** Composition de repli, quand aucune feuille de match n'est connue : les plus titularisés. */
-export async function getProbableLineup(teamName: string): Promise<ProbableLineup> {
-  return buildProbableLineup(await getTeamRoster(teamName));
 }

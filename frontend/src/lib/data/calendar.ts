@@ -1,6 +1,7 @@
 import type { CalendarFixture } from "@/src/lib/types/fixture";
 import type { CompetitionId } from "@/src/lib/types/competition";
 import { getFootballSnapshot } from "@/src/lib/data/football";
+import { isResultMissing } from "@/src/lib/match/tracking";
 
 /**
  * Calendrier Ligue 1 2026-2027 — matchs de l'OM (34 journées).
@@ -95,5 +96,5 @@ export async function getAllOmFixtures(): Promise<readonly CalendarFixture[]> {
 
 /** Premier match non joué et non reporté, toutes compétitions confondues, trié par date. */
 export async function getNextOmFixture(): Promise<CalendarFixture | null> {
-  return (await getAllOmFixtures()).find((f) => !f.played && !f.postponed) ?? null;
+  return (await getAllOmFixtures()).find((f) => !f.played && !f.postponed && !isResultMissing(f)) ?? null;
 }

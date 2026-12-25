@@ -1,16 +1,13 @@
 import { formatSeason } from "@om/db/season";
-import { formatSquadTotalValue } from "@/src/lib/ui/market-value";
 
 interface CoachCardProps {
   coachName: string | null;
-  totalMarketValue: number;
   playerCount: number;
   season?: string;
 }
 
 export function CoachCard({
   coachName,
-  totalMarketValue,
   playerCount,
   season = formatSeason(),
 }: CoachCardProps) {
@@ -22,11 +19,9 @@ export function CoachCard({
         <p className="display text-6xl text-ink md:text-8xl">{coachName ?? "—"}</p>
       </div>
       <div className="flex flex-col justify-between gap-4 border-t border-ink py-5 md:col-span-5 md:border-t-0 md:pl-8">
-        <p className="label text-ink/60">Valorisation totale · {playerCount} joueurs</p>
-        <p className="display text-6xl tabular text-accent-text md:text-7xl">
-          {formatSquadTotalValue(totalMarketValue)}
-        </p>
-        <p className="label text-ink/50">Somme des valeurs marchandes connues</p>
+        <p className="label text-ink/60">Effectif</p>
+        <p className="display text-6xl tabular text-accent-text md:text-7xl">{playerCount}</p>
+        <p className="label text-ink/50">joueurs</p>
       </div>
     </section>
   );

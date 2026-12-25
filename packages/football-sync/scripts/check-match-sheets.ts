@@ -5,8 +5,7 @@
 import { getMatchSheets } from "@om/db";
 import { absencesFrom, sheetAppearances, type EspnSheetEntry, type EspnSheetSide } from "@om/db/match-sheet";
 import { createSupabaseTestDb } from "@om/db/testing";
-import { espnMonths, type FinishedMatch } from "../src/espn";
-import { absenceShares, archiveMatchSheets } from "../src/match-sheets";
+import { absenceShares, archiveMatchSheets, type FinishedMatch } from "../src/match-sheets";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -124,8 +123,6 @@ const broken = { ...matches[3], kickoff: new Date("2026-09-10T19:00:00Z") };
 rosters["espn:4"] = [side("home", "n"), { homeAway: "away" }];
 const partial = await archiveMatchSheets(pg.db, [broken], source, now);
 check("feuille incomplète : rien d'écrit, pas même l'autre équipe", partial.failures.length === 1 && (await rows()).length === 6);
-
-check("mois interrogés : à cheval sur deux années", espnMonths(new Date("2026-12-28T12:00:00Z"), new Date("2027-01-03T12:00:00Z")).join() === "202612,202701");
 
 console.log(failures === 0 ? "\nTous les contrôles passent." : `\n${failures} contrôle(s) en échec.`);
 process.exit(failures === 0 ? 0 : 1);

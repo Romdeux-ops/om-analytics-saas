@@ -5,7 +5,7 @@ import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import { ResultMark } from "@/src/components/ui/ResultMark";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 import { cn } from "@/src/lib/ui/cn";
-import type { TeamFormData, FormMatchItem } from "@/src/lib/data/team-form";
+import type { TeamFormData, FormMatchItem } from "@/src/lib/match/form";
 
 interface TeamFormSectionProps {
   homeForm: TeamFormData;

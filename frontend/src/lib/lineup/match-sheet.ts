@@ -1,6 +1,6 @@
 /**
  * Feuille de match d'ESPN : placement sur le terrain, conversion en composition.
- * Fonctions pures : la feuille est lue par `@om/db/match-sheet`, le réseau est dans `lib/data/match-sheets.ts`.
+ * Fonctions pures : la feuille est lue par `@om/db/match-sheet`, aucune source n'est branchée aujourd'hui.
  */
 import type { SheetPlayer, SheetSide } from "@om/db/match-sheet";
 import { injuredIn } from "@/src/lib/lineup/origin";
@@ -138,7 +138,7 @@ export function officialLineup(side: SheetSide, squad: readonly RosterPlayer[]):
 /**
  * Onze probable : le dernier onze aligné, dans la même compétition. Mesuré sur les 14 premières
  * journées de Ligue 1 2026-2027, il retrouve 8,7 titulaires sur 11, contre 7,7 pour les onze
- * joueurs les plus titularisés (`scripts/measure-lineups.ts`). Un joueur blessé ou parti laisse sa place au plus utilisé de sa ligne.
+ * joueurs les plus titularisés. Un joueur blessé ou parti laisse sa place au plus utilisé de sa ligne.
  */
 export function lineupFromLastMatch(side: SheetSide, squad: readonly RosterPlayer[]): ProbableLineup {
   const lineup = toLineup(side, squad, "last-match");

@@ -1,6 +1,13 @@
 import { archiveSheets, currentSeasonYear, getMatchSheets, seasonCode, type Db, type MatchSheetEntry, type MatchSheetRow } from "@om/db";
 import { absencesFrom, parseMatchSheet, sheetAppearances, type EspnSheetSide } from "@om/db/match-sheet";
-import type { FinishedMatch } from "./espn";
+
+export interface FinishedMatch {
+  /** Identifiant chez la source, préfixé par son nom. */
+  sourceId: string;
+  kickoff: Date;
+  home: string;
+  away: string;
+}
 
 const DAY_MS = 86_400_000;
 /** La source corrige parfois un buteur ou un changement après le match : on lui laisse une journée. */

@@ -32,6 +32,9 @@ check("saison finie : dernier résultat visible, rien à venir", end.lastResult?
 const withPostponed = splitFixtures(season.map((f) => (f.matchday === 2 || f.matchday === 6 ? { ...f, played: false, postponed: true } : f)));
 check("reportés : à part, sans prendre la place d'un prochain match", ids(withPostponed.postponed) === "2,6" && ids(withPostponed.upcoming) === "5,7,8,9,10");
 check("reporté puis joué : c'est un résultat", splitFixtures([fixture(1, day(1), { ...result, postponed: true })]).lastResult?.matchday === 1);
+const europa = [fixture(1, day(1), { competition: "europa" }), fixture(2, day(9), { competition: "europa" }), fixture(3, day(1))];
+const frozen = splitFixtures(europa, Date.parse(day(5)));
+check("Europa League passée sans résultat : à part ; un match de Ligue 1 en attente reste à venir", ids(frozen.missing) === "1" && ids(frozen.upcoming) === "2,3");
 check("aucun match perdu ni répété", [middle, start, end, withPostponed].every((s) =>
   [...s.earlier, ...(s.lastResult ? [s.lastResult] : []), ...s.upcoming, ...s.postponed, ...s.later].map((f) => f.matchday).sort((a, b) => a - b).join() === ids(season)));
 

@@ -14,7 +14,6 @@ export async function POST(request: NextRequest) {
   revalidateTag(FOOTBALL_CACHE_TAG, { expire: 0 });
   revalidateTag(NEWS_CACHE_TAG, { expire: 0 });
   revalidateTag(MATCHES_CACHE_TAG, { expire: 0 });
-  revalidateTag("team-form", { expire: 0 });
   revalidateTag("squad", { expire: 0 });
   for (const path of ["/", "/calendrier", "/classement", "/simulation"]) {
     revalidatePath(path);

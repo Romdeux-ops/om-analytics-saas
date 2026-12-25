@@ -8,7 +8,6 @@ import { UnavailablePlayersSection } from "@/src/components/simulation/Unavailab
 import { composePreview, type ComposeInput, type TeamSheet } from "@/src/lib/preview/compose";
 import { buildLeague, buildTeamProfile, rankOn, streak, tableOf, type SeasonMatch } from "@/src/lib/preview/season-stats";
 import { parseRssItems, readOverrides } from "@/src/lib/data/match-preview";
-import { parseEvent } from "@/src/lib/data/season-matches";
 import { decodeHtmlEntities } from "@/src/lib/text/html-entities";
 
 let failures = 0;
@@ -77,21 +76,15 @@ check("1 N 2 : somme à 100", tendency.homeWinPct + tendency.drawPct + tendency.
 
 check("corrections : champs inconnus ignorés", JSON.stringify(readOverrides({ headline: "x", sourceBadge: "y" })) === '{"headline":"x"}');
 
-const parsed = parseEvent({
-  id: "1",
-  date: "2026-12-06T19:45Z",
-  competitions: [
-    {
-      status: { type: { completed: true } },
-      competitors: [
-        { homeAway: "home", score: "1", team: { id: "176", displayName: "Marseille" } },
-        { homeAway: "away", score: "0", team: { id: "2502", displayName: "Nice" } },
-      ],
-      details: [{ scoringPlay: true, clock: { displayValue: "90'+4'" }, team: { id: "176" }, athletesInvolved: [{ displayName: "X" }] }],
-    },
-  ],
-});
-check("lecture ESPN : but du temps additionnel", parsed?.goals[0]?.minute === 90 && parsed.goals[0].side === "home" && parsed.stats === null);
+// Avec football-data.org seul : des scores, ni buteurs ni statistiques. Les textes ne doivent rien affirmer là-dessus.
+const scoresOnly = season.map((m) => ({ ...m, goals: [], stats: null }));
+const bareLeague = buildLeague(scoresOnly, end);
+const bareSheet = (team: string) => sheet(team, { profile: buildTeamProfile(scoresOnly, team, end), formation: null });
+const bare = TEAMS.slice(1).map((t) => composePreview({ ...input(bareSheet(t), bareSheet("Marseille")), league: bareLeague }));
+const bareText = bare.map((p) => JSON.stringify(p)).join(" ");
+check("scores seuls : ni joueur à suivre ni buteur", bare.every((p) => p.keyPlayer === null && p.opponentKeyPlayer === null) && !/buteur|penalty/i.test(bareText), bareText.match(/.{40}buteur.{40}/i)?.[0]);
+check("scores seuls : rien sur la possession, les tirs ou la minute des buts", !/possession|\btirs?\b|corner|cadr|minute|ouvert le score|encaissé en premier|demi-heure/i.test(bareText), bareText.match(/.{40}(possession|\btirs?\b|corner|cadr|minute|demi-heure).{40}/i)?.[0]);
+check("scores seuls : un article complet", bare.every((p) => p.paragraphs.length > 0 && p.headline.length > 0) && !/undefined|NaN|\[object/.test(bareText));
 
 // Revue de presse : entités des flux RSS.
 const decodes = (label: string, raw: string, expected: string) => {

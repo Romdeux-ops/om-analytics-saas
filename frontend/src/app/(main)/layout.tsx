@@ -16,6 +16,10 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
         <main id={MAIN_CONTENT_ID} tabIndex={-1} className="outline-none!">
           {children}
         </main>
+        {/* Mention demandée par football-data.org, texte exact. */}
+        <p className="label mt-12 border-t border-ink/25 pt-3 text-ink/60" lang="en">
+          Football data provided by the Football-Data.org API
+        </p>
       </div>
     </div>
   );

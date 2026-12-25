@@ -3,10 +3,11 @@
  * forme au coup d'envoi, seuil de votes. Données figées, horloge passée en argument.
  * Usage : `bun run scripts/check-match-page.ts` depuis `frontend/`.
  */
-import { findPlayed, parseEvent } from "@/src/lib/data/season-matches";
+import { findPlayed, toSeasonMatch } from "@/src/lib/data/season-matches";
 import { formAtKickoff, leaguePhaseOf, standingsAtKickoff } from "@/src/lib/match/at-kickoff";
 import { matchMoment } from "@/src/lib/match/phase";
 import { buildMatchReport, resultFor } from "@/src/lib/match/report";
+import { isResultMissing } from "@/src/lib/match/tracking";
 import { RATING_MIN_VOTES } from "@/src/lib/predictions/constants";
 import { bestRated, canSeeRatings, motmVerdict } from "@/src/lib/predictions/ratings-summary";
 import { buildLeague, buildTeamProfile, type SeasonMatch } from "@/src/lib/preview/season-stats";
@@ -38,47 +39,37 @@ check("reporté sans nouvelle date : avant, même l'ancienne date passée", phas
 check("horaire à confirmer : avant tant que la journée n'est pas finie", phaseAt(60, { time_tbd: true }) === "before" && phaseAt(721, { time_tbd: true }) === "during");
 check("date sérialisée par le cache : même réponse", matchMoment({ ...match, date: match.date.toISOString() }, false, kickoff).phase === "during");
 
-// ------------------------------------------------------------------ compte rendu, sur des réponses d'ESPN relevées en décembre 2026
-type Event = Parameters<typeof parseEvent>[0];
-type Goal = [side: "home" | "away", clock: string, scorer: string | null, kind?: "penalty" | "own" | "shootout"];
-const STATS = ["possessionPct", "totalShots", "shotsOnTarget", "wonCorners"];
+// ------------------------------------------------------------------ compte rendu, sur des matchs de décembre 2026
+type Goal = [side: "home" | "away", clock: string, scorer: string | null, kind?: "penalty" | "own"];
+type Team = [name: string, score: number, stats: number[], shootout?: number];
 
-function espn(id: string, date: string, status: string, home: [string, string, number[], number?], away: [string, string, number[], number?], goals: Goal[]): Event {
-  const competitor = (homeAway: "home" | "away", [displayName, score, stats, shootoutScore]: typeof home) => ({
-    homeAway,
-    score,
-    ...(shootoutScore === undefined ? {} : { shootoutScore }),
-    team: { id: homeAway, displayName },
-    statistics: stats.map((value, i) => ({ name: STATS[i], displayValue: String(value) })),
-  });
+/** Match détaillé, tel qu'un fournisseur de buteurs et de statistiques le remplirait. */
+function detailed(id: string, date: string, home: Team, away: Team, goals: Goal[], extraTime = false): SeasonMatch {
+  const statsOf = ([, , [possession, shots, shotsOnTarget, corners]]: Team) => ({ possession, shots, shotsOnTarget, corners });
   return {
     id,
-    date,
-    competitions: [{
-      status: { type: { completed: status !== "STATUS_IN_PROGRESS", name: status } },
-      competitors: [competitor("home", home), competitor("away", away)],
-      details: goals.map(([side, clock, scorer, kind]) => ({
-        scoringPlay: true, team: { id: side }, clock: { displayValue: clock },
-        ownGoal: kind === "own", penaltyKick: kind === "penalty", shootout: kind === "shootout",
-        athletesInvolved: scorer ? [{ displayName: scorer }] : null,
-      })),
-    }],
+    date: new Date(date).toISOString(),
+    home: home[0],
+    away: away[0],
+    homeGoals: home[1],
+    awayGoals: away[1],
+    goals: goals.map(([side, clock, scorer, kind]) => ({
+      side, clock, scorer, minute: parseInt(clock, 10), penalty: kind === "penalty", ownGoal: kind === "own",
+    })),
+    shootout: home[3] !== undefined && away[3] !== undefined ? { home: home[3], away: away[3] } : null,
+    extraTime,
+    stats: home[2].length > 0 ? { home: statsOf(home), away: statsOf(away) } : null,
   };
 }
 
-const LYON = espn("401876368", "2026-12-13T19:45Z", "STATUS_FULL_TIME",
-  ["Lyon", "1", [60.9, 27, 7, 11]], ["Marseille", "2", [39.1, 6, 3, 2]],
+const lyon = detailed("football-data:559594", "2026-12-13T19:45Z", ["Lyon", 1, [60.9, 27, 7, 11]], ["Marseille", 2, [39.1, 6, 3, 2]],
   [["away", "18'", "Amine Gouiri"], ["home", "27'", "Zachary Athekame"], ["away", "35'", "Amine Gouiri", "penalty"]]);
-const CELTA = espn("401915495", "2026-12-10T17:45Z", "STATUS_FULL_TIME",
-  ["Marseille", "1", [56.5, 13, 5, 3]], ["Celta Vigo", "1", [43.5, 9, 5, 3]],
+const celta = detailed("espn:401915495", "2026-12-10T17:45Z", ["Marseille", 1, [56.5, 13, 5, 3]], ["Celta", 1, [43.5, 9, 5, 3]],
   [["away", "70'", "Hugo Álvarez"], ["home", "74'", "Igor Paixão", "penalty"]]);
-const CASTANET = espn("401937566", "2026-12-20T13:45Z", "STATUS_FULL_TIME",
-  ["Castanet", "0", [32.3, 9, 3, 1]], ["Marseille", "5", [67.7, 14, 8, 5]],
+const castanet = detailed("espn:401937566", "2026-12-20T13:45Z", ["Castanet", 0, [32.3, 9, 3, 1]], ["Marseille", 5, [67.7, 14, 8, 5]],
   [["away", "21'", "Igor Paixão"], ["away", "31'", "Amine Harit"], ["away", "47'", "Alexi Koum"], ["away", "51'", "Amine Gouiri"], ["away", "57'", "Amine Gouiri"]]);
-const NIMES = espn("401937562", "2026-12-18T17:00Z", "STATUS_FINAL_PEN",
-  ["Nimes", "1", [52, 13, 1, 7], 8], ["AS Cannes", "1", [48, 10, 4, 4], 7],
-  [["home", "1'", "Charif Benhamza"], ["away", "56'", "Raphael Gerbeaud"], ["away", "93'", "Raphael Gerbeaud", "shootout"], ["home", "94'", "Vincent Pires", "shootout"]]);
-const [lyon, celta, castanet, nimes] = [LYON, CELTA, CASTANET, NIMES].map((e) => parseEvent(e)!);
+const nimes = detailed("espn:401937562", "2026-12-18T17:00Z", ["Nîmes", 1, [52, 13, 1, 7], 8], ["Cannes", 1, [48, 10, 4, 4], 7],
+  [["home", "1'", "Charif Benhamza"], ["away", "56'", "Raphael Gerbeaud"]]);
 
 const l1 = buildMatchReport({ home: 1, away: 2 }, lyon)!;
 check("Ligue 1 : score, doublé regroupé, penalty signalé",
@@ -94,10 +85,9 @@ check("tirs au but : à part du score et des buteurs", same(shootout.score, { ho
 check("tirs au but : ils désignent le vainqueur", resultFor(shootout, "home") === "V" && resultFor(shootout, "away") === "D");
 
 check("temps additionnel conservé, csc signalé, buteur inconnu non inventé", same(
-  buildMatchReport(null, parseEvent(espn("1", "2026-12-06T19:45Z", "STATUS_FINAL_AET", ["Marseille", "3", []], ["Nice", "0", []],
-    [["home", "90'+4'", "Pierre-Emile Højbjerg"], ["home", "101'", "Un Niçois", "own"], ["home", "110'", null]])))!.scorers.home,
+  buildMatchReport(null, detailed("1", "2026-12-06T19:45Z", ["Marseille", 3, []], ["Nice", 0, []],
+    [["home", "90'+4'", "Pierre-Emile Højbjerg"], ["home", "101'", "Un Niçois", "own"], ["home", "110'", null]], true))!.scorers.home,
   [{ name: "Pierre-Emile Højbjerg", goals: ["90'+4'"] }, { name: "Un Niçois", goals: ["101' (csc)"] }, { name: null, goals: ["110'"] }]));
-check("match en cours chez la source : pas de compte rendu", parseEvent({ ...LYON, competitions: [{ ...LYON.competitions[0], status: { type: { completed: false } } }] }) === null);
 check("aucune source : pas de compte rendu", buildMatchReport(null, null) === null);
 const scoreOnly = buildMatchReport({ home: 2, away: 1 }, null)!;
 check("score sans détail : trois buts signalés manquants, aucune statistique", scoreOnly.missingGoals === 3 && scoreOnly.stats === null && scoreOnly.scorers.home.length === 0);
@@ -108,12 +98,23 @@ check("sources contradictoires : le score officiel l'emporte, buteurs écartés"
 // ------------------------------------------------------------------ rapprochement avec la source
 const played = [lyon, celta, castanet, nimes];
 const row = (external_id: string | null, home_team_name: string, away_team_name: string, date: string) => ({ external_id, home_team_name, away_team_name, date: new Date(date) });
-check("Europe et Coupe : par identifiant", findPlayed(row("espn:401937566", "Castanet", "Olympique de Marseille", "2026-12-20T13:45Z"), played)?.id === "401937566");
+check("Europe et Coupe : par identifiant", findPlayed(row("espn:401937566", "Castanet", "Olympique de Marseille", "2026-12-20T13:45Z"), played)?.id === "espn:401937566");
 check("identifiant absent de la source : rien, pas de repli sur une affiche voisine", findPlayed(row("espn:9", "Castanet", "Olympique de Marseille", "2026-12-20T13:45Z"), played) === null);
-check("Ligue 1 : par affiche, même si l'heure diffère", findPlayed(row("football-data:559594", "Olympique Lyonnais", "Olympique de Marseille", "2026-12-13T20:00Z"), played)?.id === "401876368");
-check("Ligue 1 : ni le match retour, ni la même affiche à une autre date",
-  findPlayed(row("football-data:1", "Olympique de Marseille", "Olympique Lyonnais", "2026-12-13T19:45Z"), played) === null &&
-  findPlayed(row("football-data:1", "Olympique Lyonnais", "Olympique de Marseille", "2027-12-13T19:45Z"), played) === null);
+check("Ligue 1 : par identifiant, même si l'heure diffère", findPlayed(row("football-data:559594", "Olympique Lyonnais", "Olympique de Marseille", "2026-12-13T20:00Z"), played) === lyon);
+check("sans identifiant : par affiche, ni le match retour, ni la même affiche à une autre date",
+  findPlayed(row(null, "Olympique Lyonnais", "Olympique de Marseille", "2026-12-13T20:00Z"), played) === lyon &&
+  findPlayed(row(null, "Olympique de Marseille", "Olympique Lyonnais", "2026-12-13T19:45Z"), played) === null &&
+  findPlayed(row(null, "Olympique Lyonnais", "Olympique de Marseille", "2027-12-13T19:45Z"), played) === null);
+
+// ------------------------------------------------------------------ résultats de football-data.org
+const synced = { id: 559594, matchday: 14, date: "2026-12-13T19:45:00Z", home: "Lyon", away: "Marseille", played: true, homeScore: 1, awayScore: 2 };
+const scores = toSeasonMatch(synced)!;
+check("résultat synchronisé : le score, sans buteur ni statistique inventés", scores.id === "football-data:559594" && scores.awayGoals === 2 && scores.goals.length === 0 && scores.stats === null);
+check("match à jouer, ou joué sans score : écarté", toSeasonMatch({ ...synced, played: false }) === null && toSeasonMatch({ ...synced, homeScore: undefined }) === null);
+const synthetic = { competition: "europa" as const, date: "2027-01-21T21:00:00+01:00", played: false };
+const later = Date.parse("2027-01-22T12:00:00+01:00");
+check("Europa League passée sans résultat : plus « à venir » ; la Ligue 1 attend le sien",
+  isResultMissing(synthetic, later) && !isResultMissing(synthetic, later - 86_400_000) && !isResultMissing({ ...synthetic, competition: "ligue1" }, later) && !isResultMissing({ ...synthetic, played: true }, later));
 
 // ------------------------------------------------------------------ classement et forme au coup d'envoi
 const DAY = 86_400_000;
