@@ -5,15 +5,16 @@ import { Button } from "@/src/components/ui/Button";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { createMessageAction } from "@/src/lib/fan-zone/actions";
 import { MAX_CONTENT_LENGTH } from "@/src/lib/fan-zone/constants";
-import type { MessageView } from "@/src/lib/fan-zone/types";
+import type { MessageView, PostedMessage } from "@/src/lib/fan-zone/types";
 
 interface MessageComposerProps {
   roomId: number;
   onOptimisticPost: (message: MessageView) => void;
+  onPosted: (tempId: number, posted: PostedMessage) => void;
   onPostError: (tempId: number) => void;
 }
 
-export function MessageComposer({ roomId, onOptimisticPost, onPostError }: MessageComposerProps) {
+export function MessageComposer({ roomId, onOptimisticPost, onPosted, onPostError }: MessageComposerProps) {
   const { user, profile, isGuest, requireAuth } = useAuth();
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -40,6 +41,7 @@ export function MessageComposer({ roomId, onOptimisticPost, onPostError }: Messa
         },
         reactions: [],
         user_reaction: null,
+        reaction_ids: [],
         like_count: 0,
         user_liked: false,
         reply_count: 0,
@@ -56,7 +58,9 @@ export function MessageComposer({ roomId, onOptimisticPost, onPostError }: Messa
       if (!result.ok) {
         onPostError(tempId);
         setContent(trimmed);
+        return;
       }
+      onPosted(tempId, result.message);
     });
   }
 

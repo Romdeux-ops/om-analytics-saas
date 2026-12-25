@@ -30,10 +30,15 @@ export interface MessageView {
   user_liked: boolean;
   reactions: ReactionCount[];
   user_reaction: string | null;
+  /** Identifiants des réactions : le direct n'en donne pas plus quand l'une est retirée. */
+  reaction_ids: number[];
   reply_count: number;
   is_pinned?: boolean;
   pending?: boolean;
 }
+
+/** Message tel qu'enregistré : le texte peut différer de la saisie. */
+export type PostedMessage = Pick<MessageView, "id" | "content" | "created_at">;
 
 export interface PollOptionView {
   id: number;
