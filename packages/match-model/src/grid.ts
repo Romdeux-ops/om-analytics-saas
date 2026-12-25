@@ -68,6 +68,17 @@ export function gridOutcome(grid: ReadonlyGrid): OutcomeProbabilities {
   return { home: home / total, draw: draw / total, away: away / total };
 }
 
+/** Score le plus probable de la grille. À égalité parfaite, celui qui compte le moins de buts à domicile, puis à l'extérieur. */
+export function mostLikelyScore(grid: ReadonlyGrid): { home: number; away: number } {
+  let best = { home: 0, away: 0 };
+  for (let x = 0; x < grid.length; x++) {
+    for (let y = 0; y < grid[x].length; y++) {
+      if (grid[x][y] > grid[best.home][best.away]) best = { home: x, away: y };
+    }
+  }
+  return best;
+}
+
 /** Buts attendus de chaque équipe d'après la grille. */
 export function gridMeans(grid: ReadonlyGrid): { home: number; away: number } {
   let home = 0;
