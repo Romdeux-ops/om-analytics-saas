@@ -8,15 +8,14 @@ import {
 import { getAuthUser } from "@/src/lib/auth/session";
 import { getAllOmFixtures } from "@/src/lib/data/calendar";
 import { getCompetition } from "@/src/lib/data/competitions";
-import { getMatchLineups, getProbableLineup, resolveTeamName } from "@/src/lib/data/lineup";
-import { applyCustomLineup } from "@/src/lib/data/match-presentation";
+import { resolveTeamName } from "@/src/lib/data/lineup";
+import { getPlayedLineup } from "@/src/lib/data/match-lineups";
 import { getDb } from "@/src/lib/db";
 import { createClient } from "@/src/lib/supabase/server";
 import { createPublicClient } from "@/src/lib/supabase/public";
-import type { MatchLineups } from "@/src/lib/types/lineup";
 import { isOmTeam } from "@/src/lib/ui/teams";
 import { LEADERBOARD_SIZE, RATING_CLOSES_AFTER_MS, RATING_OPENS_AFTER_MS } from "./constants";
-import { normalizePlayerName, omSideOf, rateablePlayersOf, type OmSide } from "./rateable";
+import { normalizePlayerName, rateablePlayersOf } from "./rateable";
 import type {
   FanSeasonRating,
   LeaderboardEntry,
@@ -127,19 +126,19 @@ export async function getMatchPredictionData(
 
 export async function getMatchRatingsData(
   match: MatchView,
-  lineups: MatchLineups | null,
   userId: string | undefined,
 ): Promise<MatchRatingsData> {
   const window = ratingWindow(match);
   const { opensAt, closesAt } = ratingWindowBounds(match.date);
-  const { teamName, players } = rateablePlayersOf(await omSideFor(match, lineups));
+  // Avant l'ouverture, personne n'est encore entré en jeu : inutile de lire la feuille de match.
+  const players = window === "upcoming" ? [] : await getRateablePlayers(match);
 
   const base: MatchRatingsData = {
     matchId: match.id,
     window,
     opensAt: opensAt.toISOString(),
     closesAt: closesAt.toISOString(),
-    teamName,
+    teamName: omSideOf(match).teamName,
     players,
     mine: {},
     myMotm: null,
@@ -189,39 +188,28 @@ export async function getMatchRatingsData(
   return { ...base, mine, myMotm: myMotmRes?.data?.player_key ?? null, summary, motm };
 }
 
-export async function getMatchCommunityData(
-  match: MatchView,
-  lineups: MatchLineups | null,
-): Promise<MatchCommunityData> {
+export async function getMatchCommunityData(match: MatchView): Promise<MatchCommunityData> {
   const user = await getAuthUser();
   const [prediction, ratings] = await Promise.all([
     getMatchPredictionData(match, user?.id),
-    getMatchRatingsData(match, lineups, user?.id),
+    getMatchRatingsData(match, user?.id),
   ]);
   return { prediction, ratings };
 }
 
-/**
- * Composition de l'OM, même quand celle de l'adversaire est introuvable (club amateur en Coupe) :
- * seuls les joueurs de l'OM sont notés.
- */
-async function omSideFor(match: MatchView, lineups: MatchLineups | null): Promise<OmSide | null> {
-  if (lineups) return omSideOf(lineups);
-  const teamName = [match.home_team_name, match.away_team_name].find(isOmTeam);
-  if (!teamName) return null;
-  const lineup = await getProbableLineup(teamName).catch(() => null);
-  return lineup && { teamName, lineup };
+/** Côté de l'OM dans une affiche ; tous les matchs de la table sont des matchs de l'OM. */
+function omSideOf(match: MatchView): { side: "home" | "away"; teamName: string } {
+  return isOmTeam(match.home_team_name)
+    ? { side: "home", teamName: match.home_team_name }
+    : { side: "away", teamName: match.away_team_name };
 }
 
-/** Joueurs notables d'un match, recalculés côté serveur pour valider un vote. */
+/** Joueurs de l'OM à noter. L'affichage et la validation d'un vote passent par la même lecture. */
 export async function getRateablePlayers(match: MatchView): Promise<RateablePlayer[]> {
-  const [lineups, customization] = await Promise.all([
-    getMatchLineups(resolveTeamName(match.home_team_name), resolveTeamName(match.away_team_name)).catch(
-      () => null,
-    ),
+  const lineup = await getPlayedLineup(match, omSideOf(match).side, () =>
     getMatchCustomization(getDb(), match.id).catch(() => null),
-  ]);
-  return rateablePlayersOf(await omSideFor(match, applyCustomLineup(lineups, customization?.customLineup))).players;
+  );
+  return rateablePlayersOf(lineup);
 }
 
 export async function getLeaderboard(limit = LEADERBOARD_SIZE): Promise<LeaderboardEntry[]> {

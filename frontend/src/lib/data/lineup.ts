@@ -2,7 +2,6 @@ import { unstable_cache } from "next/cache";
 import type {
   Formation,
   LineupSlot,
-  MatchLineups,
   PlayerPosition,
   ProbableLineup,
   RosterPlayer,
@@ -395,19 +394,19 @@ export function buildProbableLineup(
   const used = new Set<string>();
   const starters: (LineupSlot | null)[] = new Array(slots.length).fill(null);
 
-  // Passe 1 : Assignation par rôle spécifique exact (ex: RB pour Weah, ST pour Gouiri, RW pour Harit)
-  for (let i = 0; i < slots.length; i++) {
-    const slot = slots[i];
-    const candidate = available.find((p) => {
-      if (used.has(p.id)) return false;
-      const { role, secondary } = getPlayerRole(p);
-      return role === slot.role || secondary.includes(slot.role);
-    });
-
-    if (candidate) {
+  // Passe 1 : le poste habituel d'abord, les postes secondaires ensuite. Dans l'autre sens, un ailier
+  // droit dépanneur prendrait l'aile gauche au titulaire du poste.
+  const fits = [
+    (p: RosterPlayer, role: string) => getPlayerRole(p).role === role,
+    (p: RosterPlayer, role: string) => getPlayerRole(p).secondary.includes(role),
+  ];
+  for (const fit of fits) {
+    slots.forEach((slot, i) => {
+      const candidate = starters[i] ? undefined : available.find((p) => !used.has(p.id) && fit(p, slot.role));
+      if (!candidate) return;
       used.add(candidate.id);
       starters[i] = { player: candidate, role: slot.role, x: slot.x, y: slot.y };
-    }
+    });
   }
 
   // Passe 2 : Remplir les slots restants avec les joueurs de même ligne générale (DEF, MID, FWD, GK)
@@ -434,6 +433,7 @@ export function buildProbableLineup(
     .map((p) => ({ player: p, reason: "injured" as const }));
 
   return {
+    origin: "squad",
     formation,
     starters: starters.filter((s): s is LineupSlot => s !== null),
     substitutes,
@@ -442,31 +442,12 @@ export function buildProbableLineup(
   };
 }
 
-/** Schémas relevés sur les feuilles de match, ramenés aux dispositifs que le terrain sait dessiner. */
-const FORMATION_EQUIVALENTS: Record<string, Formation> = {
-  "3-4-2-1": "3-4-3",
-  "3-4-1-2": "3-5-2",
-  "4-1-4-1": "4-3-3",
-  "4-4-1-1": "4-4-2",
-  "4-3-1-2": "4-4-2",
-};
-
-/** Recompose le onze probable dans le schéma habituel de l'équipe, s'il est connu. */
-export function withUsualFormation(lineup: ProbableLineup, observed: string | null | undefined): ProbableLineup {
-  if (!observed || !lineup.allSquadPlayers) return lineup;
-  const formation = observed in FORMATION_SLOTS ? (observed as Formation) : FORMATION_EQUIVALENTS[observed];
-  return !formation || formation === lineup.formation ? lineup : buildProbableLineup(lineup.allSquadPlayers, formation);
-}
-
 // ---------------------------------------------------------------------------
 // Public API (server-side, cached)
 // ---------------------------------------------------------------------------
 
-/**
- * Récupère et construit la composition probable d'un club.
- * Cache 1h via unstable_cache de Next.js.
- */
-export async function getProbableLineup(teamName: string): Promise<ProbableLineup> {
+/** Effectif d'un club, avec ses statistiques de la saison. Cache 1 h. */
+export async function getTeamRoster(teamName: string): Promise<RosterPlayer[]> {
   const canonicalName = resolveTeamName(teamName);
   const entry = ESPN_TEAM_IDS[canonicalName];
   if (!entry) {
@@ -474,26 +455,13 @@ export async function getProbableLineup(teamName: string): Promise<ProbableLineu
   }
 
   return unstable_cache(
-    async () => {
-      const roster = await fetchEspnRoster(entry.id, entry.league);
-      return buildProbableLineup(roster);
-    },
-    [`lineup-${canonicalName}`],
+    () => fetchEspnRoster(entry.id, entry.league),
+    [`roster-${canonicalName}`],
     { revalidate: 3600, tags: ["lineups"] },
   )();
 }
 
-/**
- * Récupère les compositions probables des deux équipes d'un match.
- */
-export async function getMatchLineups(
-  homeTeam: string,
-  awayTeam: string,
-): Promise<MatchLineups> {
-  const [home, away] = await Promise.all([
-    getProbableLineup(homeTeam),
-    getProbableLineup(awayTeam),
-  ]);
-
-  return { home, away, homeTeam, awayTeam };
+/** Composition de repli, quand aucune feuille de match n'est connue : les plus titularisés. */
+export async function getProbableLineup(teamName: string): Promise<ProbableLineup> {
+  return buildProbableLineup(await getTeamRoster(teamName));
 }

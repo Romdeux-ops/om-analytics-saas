@@ -46,10 +46,21 @@ export interface UnavailablePlayer {
   reason: AbsenceReason;
 }
 
+/**
+ * D'où vient une composition : feuille de match officielle, correction du staff, dernier onze
+ * aligné, ou à défaut les joueurs les plus titularisés de l'effectif.
+ */
+export type LineupOrigin = "official" | "staff" | "last-match" | "squad";
+
 export interface ProbableLineup {
-  formation: Formation;
+  /** Absent des compositions enregistrées par le staff avant l'ajout de ce champ. */
+  origin?: LineupOrigin;
+  /** Schéma annoncé par la source ; l'éditeur, lui, ne propose que les `Formation`. */
+  formation: string;
   starters: LineupSlot[];
   substitutes: RosterPlayer[];
+  /** Remplaçants entrés en jeu (feuille officielle seulement). */
+  enteredIds?: string[];
   unavailable?: UnavailablePlayer[];
   allSquadPlayers?: RosterPlayer[];
 }

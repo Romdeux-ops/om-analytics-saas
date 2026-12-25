@@ -197,7 +197,7 @@ export const SubstitutesBench = memo(function SubstitutesBench({
 
               <p className="min-w-0 flex-1 truncate text-xs font-bold uppercase">{player.shortName}</p>
 
-              <span className="label shrink-0 text-ink/50">{player.position}</span>
+              {player.positionLabel && <span className="label shrink-0 text-ink/50">{player.position}</span>}
 
               {(player.goals > 0 || player.assists > 0) && (
                 <span className="shrink-0 text-[10px] tabular text-ink/60">

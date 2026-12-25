@@ -1,0 +1,117 @@
+/**
+ * Contrôles de la feuille de match et du onze probable, sur des données figées.
+ * Usage : `bun scripts/check-lineups.ts` depuis `frontend/`.
+ */
+import { buildProbableLineup } from "@/src/lib/data/lineup";
+import { applyCustomLineup } from "@/src/lib/data/match-lineups";
+import { lineupFromLastMatch, officialLineup, parseMatchSheet, placeStarters, type EspnSheetSide, type SheetSide } from "@/src/lib/lineup/match-sheet";
+import { originLabel } from "@/src/lib/lineup/origin";
+import { rateablePlayersOf } from "@/src/lib/predictions/rateable";
+import type { MatchLineups, PlayerPosition, RosterPlayer } from "@/src/lib/types/lineup";
+
+let failures = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (!ok) failures += 1;
+  console.log(`${ok ? "✓" : "✗"} ${label}${detail ? ` — ${detail}` : ""}`);
+}
+
+/** Postes des onze titulaires tels qu'ESPN les publie, relevés sur la Ligue 1 2026-2027. */
+const PLACES: Record<string, string> = {
+  "4-2-3-1": "G RB LB LM CD-R CD-L AM-R RM F AM AM-L",
+  "3-4-2-1": "G RM LM CD-L CD CD-R CM-R CM-L F CF-R CF-L",
+  "4-3-3": "G RB LB CM CD-R CD-L RM LM F RF LF",
+  "4-4-2": "G RB LB CM-R CD-R CD-L RM CM-L CF-L CF-R LM",
+  "4-1-4-1": "G RB LB DM CD-R CD-L RM CM-R F CM-L LM",
+  "3-1-4-2": "G RM LM CD CD-R CD-L CM-R SW CF-R CF-L CM-L",
+  "5-3-2": "G RB LB CD-L CD CD-R CM-R CM CF-L CF-R CM-L",
+  "3-5-2": "G RM LM CD-L CD CD-R CM-R CM-L CF-L CF-R AM",
+  "4-5-1": "G RB LB CM-R CD-R CD-L RM CM-L F AM LM",
+  "5-4-1": "G RB LB CD-L CD CD-R RM CM-R F CM-L LM",
+  "4-2-2-2": "G RB LB CM-R CD-R CD-L AM-R CM-L CF-L CF-R AM-L",
+  "3-4-3": "G RM LM CD-L CD CD-R CM-R CM-L F CF-R CF-L",
+  "4-1-2-1-2": "G RB LB DM CD-R CD-L RM AM CF-L CF-R LM",
+  "4-3-2-1": "G RB LB CM CD-R CD-L CM-L CM-R F CF-R CF-L",
+};
+
+/** Équipe factice : les titulaires portent l'identifiant `<préfixe><rang>`, trois remplaçants suivent. */
+function espnSide(homeAway: "home" | "away", formation: string, prefix: string, entered: number[] = []): EspnSheetSide {
+  const entry = (i: number, place: string, starter: boolean) => ({
+    starter,
+    subbedIn: entered.includes(i),
+    jersey: String(i + 1),
+    athlete: { id: `${prefix}${i}`, displayName: `Joueur ${prefix}${i}`, shortName: `J. ${prefix}${i}` },
+    position: { abbreviation: place },
+  });
+  const places = PLACES[formation].split(" ");
+  return { homeAway, formation, roster: [...places.map((p, i) => entry(i, p, true)), ...[11, 12, 13].map((i) => entry(i, "SUB", false))] };
+}
+
+const player = (id: string, position: PlayerPosition, extra: Partial<RosterPlayer> = {}): RosterPlayer => ({
+  id, displayName: `Joueur ${id}`, shortName: id, jersey: 99, position, positionLabel: "Poste", age: 25, nationality: "", headshotUrl: null,
+  appearances: 0, subIns: 0, starts: 0, goals: 0, assists: 0, saves: 0, isInjured: false, ...extra,
+});
+
+// --- Lecture -----------------------------------------------------------------
+const rosters = [espnSide("home", "4-2-3-1", "h"), espnSide("away", "3-4-2-1", "a", [12])];
+const sheet = parseMatchSheet(rosters)!;
+check("feuille complète : 11 titulaires et 3 remplaçants", sheet.home.starters.length === 11 && sheet.home.bench.length === 3);
+check("entrés en jeu : seulement ceux que la feuille signale", sheet.away.enteredIds.join() === "a12" && sheet.home.enteredIds.length === 0);
+check("match à venir : pas de feuille", parseMatchSheet([{ homeAway: "home" }, { homeAway: "away" }]) === null && parseMatchSheet(undefined) === null);
+const partial = { ...rosters[0], roster: rosters[0].roster!.slice(1) };
+check("onze incomplet : pas de feuille", parseMatchSheet([partial, rosters[1]]) === null);
+
+// --- Placement ---------------------------------------------------------------
+const place = (formation: string) => placeStarters(parseMatchSheet([espnSide("home", formation, "h"), rosters[1]])!.home);
+for (const formation of Object.keys(PLACES)) {
+  const placed = place(formation);
+  const rows = [...new Set(placed.map((p) => p.y))].sort((a, b) => a - b).slice(1);
+  const drawn = rows.map((y) => placed.filter((p) => p.y === y).length).join("-");
+  const spots = new Set(placed.map((p) => `${p.x}/${p.y}`));
+  // La gauche du joueur est à gauche du terrain, ligne par ligne.
+  const sided = placed.every((p) => !/^L|-L$/.test(p.player.place) || p.x < 50) && placed.every((p) => !/^R|-R$/.test(p.player.place) || p.x > 50);
+  const backs = placed.filter((p) => p.position === "DEF").every((p) => /^(CD|LB|RB)/.test(p.player.place));
+  check(`${formation} : lignes, côtés et défense respectés`, drawn === formation && spots.size === 11 && sided && backs, `${drawn} · ${placed.map((p) => p.role).join(" ")}`);
+}
+const unknown = placeStarters({ formation: "9-9", starters: sheet.home.starters });
+check("schéma illisible : onze joueurs placés quand même", new Set(unknown.map((p) => `${p.x}/${p.y}`)).size === 11);
+
+// --- Onze probable -----------------------------------------------------------
+const POSITIONS: PlayerPosition[] = ["GK", "DEF", "DEF", "MID", "DEF", "DEF", "FWD", "MID", "FWD", "MID", "FWD", "GK", "DEF", "MID"];
+const squad = POSITIONS.map((position, i) => player(`h${i}`, position, { starts: 14 - i }));
+const ids = (side: SheetSide, roster: RosterPlayer[]) => lineupFromLastMatch(side, roster).starters.map((s) => s.player.id);
+const lastXi = sheet.home.starters.map((p) => p.id).sort().join();
+check("effectif au complet : le dernier onze, tel quel", ids(sheet.home, squad).sort().join() === lastXi);
+check("effectif inconnu : le dernier onze, tel quel", ids(sheet.home, []).sort().join() === lastXi);
+
+const keeperNumber = (lineup: MatchLineups["home"]) => lineup.starters[0].player.jersey;
+check("numéros : celui de la feuille en officiel, celui du club en probable", keeperNumber(officialLineup(sheet.home, squad)) === 1 && keeperNumber(lineupFromLastMatch(sheet.home, squad)) === 99);
+
+const injured = squad.map((p) => (p.id === "h1" ? { ...p, isInjured: true } : p));
+const without = lineupFromLastMatch(sheet.home, injured);
+check("blessé : remplacé à son poste par un joueur de sa ligne", without.starters.find((s) => s.role === "RB")?.player.id === "h12");
+check("blessé : listé absent, ni titulaire ni remplaçant", without.unavailable?.[0]?.player.id === "h1" && !without.substitutes.some((p) => p.id === "h1" || p.id === "h12"));
+check("joueur parti : remplacé aussi", !ids(sheet.home, squad.filter((p) => p.id !== "h1")).includes("h1"));
+
+// Bug d'origine : un ailier droit, plus utilisé, prenait l'aile gauche au titulaire du poste.
+const KNOWN = ["Amine Harit", "Igor Paixão"].map((displayName, i) => player(displayName, "FWD", { displayName, starts: 12 - i }));
+const wings = buildProbableLineup([...squad.filter((p) => p.position !== "FWD"), ...KNOWN], "4-3-3").starters;
+check("repli : Paixão à gauche, Harit à droite", wings.find((s) => s.role === "LW")?.player.id === "Igor Paixão" && wings.find((s) => s.role === "RW")?.player.id === "Amine Harit");
+
+// --- Notes -------------------------------------------------------------------
+const official = officialLineup(sheet.away, []);
+const rated = rateablePlayersOf(official);
+check("notes : 11 titulaires et le seul entrant", rated.length === 12 && rated.at(-1)?.key === "a12" && !rated.at(-1)?.starter);
+check("notes : rien sans composition", rateablePlayersOf(null).length === 0);
+
+// --- Priorité des sources ----------------------------------------------------
+const lineups = (home: MatchLineups["home"]): MatchLineups => ({ home, away: official, homeTeam: "H", awayTeam: "A" });
+const probable = lineupFromLastMatch(sheet.home, squad);
+const edited = { ...probable, formation: "4-4-2", unavailable: [{ player: squad[13], reason: "suspended" as const }] };
+const beforeSheet = applyCustomLineup(lineups(probable), { home: edited }).home;
+const afterSheet = applyCustomLineup(lineups(officialLineup(sheet.home, squad)), { home: edited }).home;
+check("avant la feuille : la correction du staff l'emporte", beforeSheet.origin === "staff" && beforeSheet.formation === "4-4-2");
+check("feuille publiée : elle l'emporte, les absents déclarés restent", afterSheet.origin === "official" && afterSheet.formation === "4-2-3-1" && afterSheet.unavailable?.length === 1);
+check("étiquettes", originLabel("official").startsWith("Officiel") && ["staff", "last-match", "squad", undefined].every((o) => originLabel(o as never).startsWith("Probable")));
+
+console.log(failures === 0 ? "\nTous les contrôles passent." : `\n${failures} contrôle(s) en échec.`);
+process.exit(failures === 0 ? 0 : 1);
