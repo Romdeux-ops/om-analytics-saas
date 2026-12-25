@@ -15,7 +15,7 @@ export default async function OpengraphImage() {
 
   if (!fixture) {
     const subtitle = "Le programme de match de l'Olympique de Marseille";
-    return new ImageResponse(<DefaultCard subtitle={subtitle} />, await ogOptions(size, [subtitle]));
+    return new ImageResponse(<DefaultCard subtitle={subtitle} />, await ogOptions(size));
   }
 
   const competition = getCompetition(fixture.competition).label;
@@ -26,5 +26,5 @@ export default async function OpengraphImage() {
     footer: formatKickoff(new Date(fixture.date), fixture.timeTbd),
   };
 
-  return new ImageResponse(<MatchCard {...card} />, await ogOptions(size, Object.values(card)));
+  return new ImageResponse(<MatchCard {...card} />, await ogOptions(size));
 }

@@ -13,7 +13,7 @@ export default async function MatchOpengraphImage({ params }: { params: Promise<
 
   if (!match) {
     const subtitle = "Avant-match de l'Olympique de Marseille";
-    return new ImageResponse(<DefaultCard subtitle={subtitle} />, await ogOptions(size, [subtitle]));
+    return new ImageResponse(<DefaultCard subtitle={subtitle} />, await ogOptions(size));
   }
 
   const card = {
@@ -25,5 +25,5 @@ export default async function MatchOpengraphImage({ params }: { params: Promise<
       : formatKickoff(new Date(match.date), match.time_tbd),
   };
 
-  return new ImageResponse(<MatchCard {...card} />, await ogOptions(size, Object.values(card)));
+  return new ImageResponse(<MatchCard {...card} />, await ogOptions(size));
 }

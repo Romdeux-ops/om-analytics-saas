@@ -1,43 +1,25 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { BRAND_COLORS } from "@/src/lib/site";
 
 export const OG_SIZE = { width: 1200, height: 630 };
 
+const FONTS_DIR = join(process.cwd(), "src/app/fonts");
+
 const DISPLAY_FONT = { name: "Big Shoulders", weight: 900 } as const;
 const BODY_FONT = { name: "JetBrains Mono", weight: 500 } as const;
-const STATIC_TEXT = "OM Analytics Droit au but. contre";
 
-/**
- * Sous-ensemble Google Fonts limité au texte rendu.
- * Satori ne lit pas le woff2 : Google renvoie du TrueType à un client sans user-agent navigateur.
- */
-async function loadGoogleFont(font: { name: string; weight: number }, text: string): Promise<ArrayBuffer | null> {
-  try {
-    const params = new URLSearchParams({ family: `${font.name}:wght@${font.weight}`, text });
-    const css = await (await fetch(`https://fonts.googleapis.com/css2?${params}`)).text();
-    const url = css.match(/src: url\((.+?)\) format\('(?:opentype|truetype)'\)/)?.[1];
-    if (!url) return null;
-    const res = await fetch(url);
-    return res.ok ? res.arrayBuffer() : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Options d'ImageResponse avec les polices du site. `texts` doit couvrir tout le texte variable
- * de l'image : un caractère absent du sous-ensemble serait rendu dans une autre police.
- * Sans réseau, on retombe sur la police par défaut de Satori.
- */
-export async function ogOptions(size: { width: number; height: number }, texts: string[] = []) {
-  const all = [STATIC_TEXT, ...texts].join(" ");
-  const subset = `${all} ${all.toUpperCase()}`;
-  const [display, body] = await Promise.all([loadGoogleFont(DISPLAY_FONT, subset), loadGoogleFont(BODY_FONT, subset)]);
-  if (!display || !body) return size;
+/** Options d'ImageResponse avec les polices du site, en TrueType : Satori ne lit pas le woff2. */
+export async function ogOptions(size: { width: number; height: number }) {
+  const [display, body] = await Promise.all([
+    readFile(join(FONTS_DIR, "big-shoulders/900.ttf")),
+    readFile(join(FONTS_DIR, "jetbrains-mono/500.ttf")),
+  ]);
   return {
     ...size,
     fonts: [
-      { name: DISPLAY_FONT.name, data: display, weight: DISPLAY_FONT.weight, style: "normal" as const },
-      { name: BODY_FONT.name, data: body, weight: BODY_FONT.weight, style: "normal" as const },
+      { ...DISPLAY_FONT, data: display, style: "normal" as const },
+      { ...BODY_FONT, data: body, style: "normal" as const },
     ],
   };
 }
