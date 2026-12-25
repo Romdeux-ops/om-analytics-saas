@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { ZONE_META } from "@/src/components/classement/standing-cells";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 import { cn } from "@/src/lib/ui/cn";
@@ -20,9 +21,7 @@ function zoneStatus(standing: StandingRow, isEuropa: boolean): string {
     if (standing.rank <= 24) return "Barragiste (16es de finale)";
     return "Zone d'élimination (25e-36e)";
   }
-  if (standing.rank >= 16) return "Zone rouge / Barrage";
-  if (standing.rank <= 5) return "Places européennes";
-  return "Milieu de tableau";
+  return standing.zone ? ZONE_META[standing.zone].label : "Milieu de tableau";
 }
 
 const diffOf = (s: StandingRow) => s.goalsFor - s.goalsAgainst;

@@ -25,6 +25,7 @@
     "model:check-log": "bun run --cwd packages/football-sync model:check-log",
     "predictions:check-scoring": "bun run --cwd packages/football-sync predictions:check-scoring",
     "matches:check-sync": "bun run --cwd packages/football-sync matches:check-sync",
+    "standings:check-zones": "bun run --cwd packages/football-sync standings:check-zones",
     "data:audit": "bun run --cwd packages/football-sync data:audit",
     "data:check-audit": "bun run --cwd packages/football-sync data:check-audit"
   }

@@ -3,15 +3,19 @@ import { cn } from "@/src/lib/ui/cn";
 import type { StandingZone } from "@/src/lib/types/standing";
 
 const HATCH = "bg-[repeating-linear-gradient(135deg,var(--ink)_0_2px,transparent_2px_5px)]";
+/** Contour seul : la place se joue encore dans un tour préliminaire ou un barrage. */
+const OUTLINE = "border border-ink";
 
 /**
  * Les zones ne sont pas codées par couleur : une barre verticale en marge
- * (pleine, grisée, hachurée) et un libellé en toutes lettres.
+ * (pleine, grisée, en contour, hachurée) et un libellé en toutes lettres.
  */
 export const ZONE_META: Record<StandingZone, { bar: string; label: string }> = {
   "champions-league": { bar: "bg-ink", label: "Ligue des Champions" },
+  "champions-league-qualifiers": { bar: OUTLINE, label: "Tours préliminaires C1" },
   "europa-league": { bar: "bg-ink/55", label: "Europa League" },
   "conference-league": { bar: "bg-ink/25", label: "Conference League" },
+  "relegation-playoff": { bar: OUTLINE, label: "Barrage de relégation" },
   relegation: { bar: HATCH, label: "Relégation" },
   "playoffs-direct": { bar: "bg-ink", label: "Qualifié direct (8es)" },
   "playoffs-qualifiers": { bar: "bg-ink/40", label: "Barrages" },
