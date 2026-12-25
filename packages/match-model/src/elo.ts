@@ -11,6 +11,8 @@ export interface EloConfig {
   homeAdvantage: number;
   /** Note d'entrée d'un club absent de la saison précédente (promu). */
   promotedRating: number;
+  /** Note d'entrée propre à un promu, par saison puis par club (évaluations hors ligne) ; sinon `promotedRating`. */
+  entryRatings?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /** Note de départ des clubs de la première saison de l'historique. */
   initialRating: number;
 }
@@ -48,7 +50,7 @@ export function runElo(matches: readonly EloMatch[], teamsBySeason: Record<strin
     const previous = seasons[seasons.indexOf(season) - 1];
     for (const team of teamsBySeason[season] ?? []) {
       if (!previous) ratings.set(team, cfg.initialRating);
-      else if (!teamsBySeason[previous].includes(team)) ratings.set(team, cfg.promotedRating);
+      else if (!teamsBySeason[previous].includes(team)) ratings.set(team, cfg.entryRatings?.[season]?.[team] ?? cfg.promotedRating);
       else if (!ratings.has(team)) ratings.set(team, cfg.initialRating);
     }
   };
