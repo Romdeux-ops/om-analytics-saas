@@ -277,7 +277,7 @@ export async function getMatchPresentationData(
     profile: TeamSheet["profile"],
     coach: CoachProfile,
     standing: StandingRow | undefined,
-    lineup: ProbableLineup | undefined,
+    side: "home" | "away",
   ): TeamSheet => ({
     profile,
     coach: coach.name,
@@ -285,8 +285,8 @@ export async function getMatchPresentationData(
     // Pas de points en jeu en Coupe : les phrases sur l'écart au classement n'auraient pas de sens.
     standing: !isCup && standing ? { rank: standing.rank, points: standing.points } : null,
     // Blessures et effectif sont ceux du jour : ils ne valent pas pour un match déjà joué.
-    squad: finished ? [] : squadOf(lineup),
-    absents: finished && !customization?.customLineup ? [] : absentsOf(lineup),
+    squad: finished ? [] : squadOf(lineups?.[side]),
+    absents: finished && !customization?.customLineup?.[side] ? [] : absentsOf(lineups?.[side]),
     shortRest: shortRestOf(profile.team, kickoff, [
       { competition: "Ligue 1", matches: ligue1Matches },
       { competition: "Europa League", matches: europaMatches },
@@ -301,8 +301,8 @@ export async function getMatchPresentationData(
   // consignée au journal, montrée avec les pronos.
   const model = simulation.main && !kickedOff ? modelSummary(simulation.main) : null;
   const composed = composePreview({
-    home: sheetOf(homeProfile, homeCoach, homeStanding, lineups?.home),
-    away: sheetOf(awayProfile, awayCoach, awayStanding, lineups?.away),
+    home: sheetOf(homeProfile, homeCoach, homeStanding, "home"),
+    away: sheetOf(awayProfile, awayCoach, awayStanding, "away"),
     league,
     headToHead,
     competitionLabel: statsLabel,
