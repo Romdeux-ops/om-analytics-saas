@@ -10,10 +10,9 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createDb, currentSeasonYear, getPredictionLog } from "@om/db";
+import { createDb, currentSeasonYear, getPredictionLog, seasonCode } from "@om/db";
 import { evaluateProspective, type ProspectiveRow } from "@om/match-model/fit";
 import { HISTORY_GENERATED_AT, loadHistory } from "@om/match-model/history";
-import { seasonCode } from "./simulation-model";
 
 const arg = process.argv.find((a) => a.startsWith("--season="));
 const season = arg ? arg.slice("--season=".length) : seasonCode(currentSeasonYear());

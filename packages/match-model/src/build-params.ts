@@ -13,6 +13,7 @@ import {
   type FixturePrediction,
   type ModelParams,
 } from "./params";
+import { mulberry, normal } from "./random";
 
 export interface SeasonResult {
   /** AAAA-MM-JJ ou ISO complet. */
@@ -53,17 +54,6 @@ export interface BuildInput {
 }
 
 const round = (x: number, digits = 4) => Number(x.toFixed(digits));
-
-function mulberry(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** Historique + résultats récents, sans doublon (une affiche domicile/extérieur par saison). */
 export function mergeResults(history: readonly HistoryMatch[], season: string, results: readonly SeasonResult[] = []): HistoryMatch[] {
@@ -175,10 +165,9 @@ function predictFromRates(r: LogRates, fixture: SeasonFixture): FixturePredictio
   let seed = 0;
   for (const ch of `${fixture.home}|${fixture.away}`) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) >>> 0;
   const random = mulberry(seed);
-  const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
   const draws: OutcomeProbabilities[] = [];
   for (let i = 0; i < 1000; i++) {
-    draws.push(gridOutcome(scoreGrid(Math.exp(r.logHome + r.sdHome * normal()), Math.exp(r.logAway + r.sdAway * normal()), fit.rho)));
+    draws.push(gridOutcome(scoreGrid(Math.exp(r.logHome + r.sdHome * normal(random)), Math.exp(r.logAway + r.sdAway * normal(random)), fit.rho)));
   }
   const interval = (key: keyof OutcomeProbabilities): [number, number] => {
     const v = draws.map((d) => d[key]).sort((a, b) => a - b);

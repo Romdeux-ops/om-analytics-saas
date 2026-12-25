@@ -1,7 +1,7 @@
 export { createDb, type Db } from "./client";
 export * from "./schema";
 export { eq, and, asc, desc, inArray, or } from "drizzle-orm";
-export { currentSeasonYear, formatSeason } from "./season";
+export { currentSeasonYear, formatSeason, seasonCode } from "./season";
 export {
   getMatchById,
   getMatchesByIds,
@@ -33,6 +33,10 @@ export {
   getPredictionLog,
   getPredictionLogFor,
   getPreMatchPredictions,
+  appendSeasonProjection,
+  getSeasonProjections,
+  type SeasonProjectionEntry,
+  type SeasonProjectionRow,
   type PredictionLogEntry,
   type PredictionLogRow,
   type PreMatchPrediction,

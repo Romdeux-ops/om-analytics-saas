@@ -10,6 +10,8 @@
     "sync:press:dry": "bun --env-file=../../frontend/.env.local run src/index.ts --press-only --dry-run",
     "model:fit": "bun --env-file=../../frontend/.env.local run src/model-cli.ts",
     "model:prospective": "bun --env-file=../../frontend/.env.local run src/prospective-cli.ts",
+    "season:check-projection": "bun run scripts/check-season-projection.ts",
+    "model:europe": "bun run scripts/backtest-europe.ts",
     "model:check-log": "bun run scripts/check-prediction-log.ts",
     "predictions:check-scoring": "bun run scripts/check-prediction-scoring.ts",
     "matches:check-sync": "bun run scripts/check-matches-sync.ts",

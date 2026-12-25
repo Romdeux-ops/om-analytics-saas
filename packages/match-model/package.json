@@ -13,7 +13,8 @@
     "ingest": "bun run scripts/ingest-history.ts",
     "backtest": "bun run scripts/backtest.ts",
     "favorites": "bun run scripts/favorites.ts",
-    "promoted": "bun run scripts/promoted.ts"
+    "promoted": "bun run scripts/promoted.ts",
+    "season:check": "bun run scripts/check-season.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.2",

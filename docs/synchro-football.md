@@ -21,6 +21,20 @@ Le score retenu pour les pronos est celui de la source, prolongation comprise, s
 
 Contrôle sans toucher à une vraie base : `bun run matches:check-sync`.
 
+## La course à l'Europe
+
+La probabilité que l'OM finisse dans les 3 premiers est recalculée dès que le classement de Ligue 1 change, même sans
+match de l'OM. Chaque valeur est ajoutée à `season_projections`, en écriture seule. L'évolution affichée compare la
+dernière valeur à la dernière publiée lors d'une journée antérieure. Une valeur manquée n'est jamais reconstituée.
+
+- Calcul : chaque club garde son rythme de points, avec une marge d'erreur mesurée sur les saisons passées
+  (`packages/match-model/src/projection.ts`). Rien n'est publié avant trois matchs joués par chaque club.
+- Pourquoi pas la simulation match par match : elle n'a pas fait mieux ([résultats](course-europe-resultats.md)).
+- Tant que la migration `20261225120000_season_projections.sql` n'est pas appliquée, la synchro affiche un
+  avertissement et le site masque le bloc.
+
+Contrôle sans toucher à une vraie base : `bun run season:check-projection`.
+
 ## Déclenchement
 
 GitHub Actions peut retarder ou sauter un horaire planifié en période de charge, surtout en début d'heure, et désactive
