@@ -59,17 +59,17 @@ export function getCompetition(id: Competition["id"]): Competition {
 
 /**
  * Classement Ligue 1 après la journée 5 (2026-2027).
- * Zones : C1 (1-2), Europa League (4), Conference League (5), relégation (16-18).
+ * Zones : mêmes règles que la synchro (`ligue1Zone`, packages/football-sync/src/football-data.ts).
  * L'ordre du tableau fait foi pour le classement (départage des égalités déjà appliqué) ;
  * le rang affiché est recalculé depuis la position pour garantir un numéro unique par club.
  */
 const LIGUE1_STANDINGS_RAW: Omit<StandingRow, "isOm" | "rank">[] = [
   { clubName: "Monaco", played: 5, won: 4, drawn: 1, lost: 0, goalsFor: 8, goalsAgainst: 3, points: 13, zone: "champions-league" },
   { clubName: "Lyon", played: 5, won: 3, drawn: 2, lost: 0, goalsFor: 10, goalsAgainst: 2, points: 11, zone: "champions-league" },
-  { clubName: "Paris FC", played: 5, won: 3, drawn: 2, lost: 0, goalsFor: 8, goalsAgainst: 3, points: 11 },
-  { clubName: "Lille", played: 5, won: 3, drawn: 1, lost: 1, goalsFor: 8, goalsAgainst: 4, points: 10, zone: "europa-league" },
-  { clubName: "Rennes", played: 5, won: 3, drawn: 1, lost: 1, goalsFor: 8, goalsAgainst: 9, points: 10, zone: "conference-league" },
-  { clubName: "Paris-SG", played: 5, won: 2, drawn: 2, lost: 1, goalsFor: 8, goalsAgainst: 7, points: 8 },
+  { clubName: "Paris FC", played: 5, won: 3, drawn: 2, lost: 0, goalsFor: 8, goalsAgainst: 3, points: 11, zone: "champions-league" },
+  { clubName: "Lille", played: 5, won: 3, drawn: 1, lost: 1, goalsFor: 8, goalsAgainst: 4, points: 10, zone: "champions-league-qualifiers" },
+  { clubName: "Rennes", played: 5, won: 3, drawn: 1, lost: 1, goalsFor: 8, goalsAgainst: 9, points: 10, zone: "europa-league" },
+  { clubName: "Paris-SG", played: 5, won: 2, drawn: 2, lost: 1, goalsFor: 8, goalsAgainst: 7, points: 8, zone: "conference-league" },
   { clubName: "Angers", played: 5, won: 2, drawn: 1, lost: 2, goalsFor: 6, goalsAgainst: 5, points: 7 },
   { clubName: "Strasbourg", played: 5, won: 2, drawn: 1, lost: 2, goalsFor: 10, goalsAgainst: 10, points: 7 },
   { clubName: "Le Mans", played: 5, won: 1, drawn: 3, lost: 1, goalsFor: 9, goalsAgainst: 9, points: 6 },
@@ -79,7 +79,7 @@ const LIGUE1_STANDINGS_RAW: Omit<StandingRow, "isOm" | "rank">[] = [
   { clubName: "Toulouse", played: 5, won: 1, drawn: 2, lost: 2, goalsFor: 7, goalsAgainst: 9, points: 5 },
   { clubName: "Nice", played: 5, won: 1, drawn: 2, lost: 2, goalsFor: 3, goalsAgainst: 6, points: 5 },
   { clubName: "Lens", played: 5, won: 1, drawn: 1, lost: 3, goalsFor: 9, goalsAgainst: 9, points: 4 },
-  { clubName: "Troyes", played: 5, won: 1, drawn: 1, lost: 3, goalsFor: 4, goalsAgainst: 11, points: 4, zone: "relegation" },
+  { clubName: "Troyes", played: 5, won: 1, drawn: 1, lost: 3, goalsFor: 4, goalsAgainst: 11, points: 4, zone: "relegation-playoff" },
   { clubName: "Marseille", played: 5, won: 1, drawn: 0, lost: 4, goalsFor: 7, goalsAgainst: 8, points: 3, zone: "relegation" },
   { clubName: "Le Havre", played: 5, won: 0, drawn: 2, lost: 3, goalsFor: 4, goalsAgainst: 7, points: 2, zone: "relegation" },
 ];

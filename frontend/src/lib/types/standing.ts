@@ -1,8 +1,10 @@
 /** Zone de qualification/relégation affichée par un bandeau coloré dans le tableau. */
 export type StandingZone =
   | "champions-league"
+  | "champions-league-qualifiers"
   | "europa-league"
   | "conference-league"
+  | "relegation-playoff"
   | "relegation"
   | "playoffs-direct"
   | "playoffs-qualifiers";

@@ -53,12 +53,18 @@ const teamName = (team: FdTeam) => canonicalTeamName(team.shortName, team.name, 
 /** Match reporté ou annulé : la date renvoyée n'est plus valable tant qu'une nouvelle n'est pas fixée. */
 const POSTPONED_STATUSES = new Set(["POSTPONED", "CANCELLED"]);
 
-/** Zones Ligue 1 : C1 (1-2), Europa League (4), Conference League (5), relégation (3 derniers). */
-function ligue1Zone(rank: number, total: number): SnapshotStandingZone | undefined {
-  if (rank <= 2) return "champions-league";
-  if (rank === 4) return "europa-league";
-  if (rank === 5) return "conference-league";
-  if (rank > total - 3) return "relegation";
+/**
+ * Zones Ligue 1 (2026-2027) : C1 (1-3), tours préliminaires de C1 (4), Europa League (5),
+ * Conference League (6), barrage contre un club de Ligue 2 (avant-avant-dernier), relégation (2 derniers).
+ * Attribution au classement seul : le vainqueur de la Coupe de France peut décaler les places 5 et 6.
+ */
+export function ligue1Zone(rank: number, total: number): SnapshotStandingZone | undefined {
+  if (rank <= 3) return "champions-league";
+  if (rank === 4) return "champions-league-qualifiers";
+  if (rank === 5) return "europa-league";
+  if (rank === 6) return "conference-league";
+  if (rank > total - 2) return "relegation";
+  if (rank === total - 2) return "relegation-playoff";
   return undefined;
 }
 

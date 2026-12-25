@@ -44,6 +44,7 @@ jobs:
       - name: Contrôles — synchro, pronos, journal prospectif, effectif, audit des données
         run: |
           bun run matches:check-sync
+          bun run standings:check-zones
           bun run data:check-audit
           bun run predictions:check-scoring
           bun run model:check-log

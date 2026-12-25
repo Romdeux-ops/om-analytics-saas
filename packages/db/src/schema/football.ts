@@ -25,8 +25,10 @@ export interface SnapshotFixture {
 
 export type SnapshotStandingZone =
   | "champions-league"
+  | "champions-league-qualifiers"
   | "europa-league"
   | "conference-league"
+  | "relegation-playoff"
   | "relegation"
   | "playoffs-direct"
   | "playoffs-qualifiers";

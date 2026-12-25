@@ -156,8 +156,11 @@ await syncMatchesFromFixtures(db, [nice, { ...brest, date: inHours(-4) }, lille]
 check("un match joué ne redevient pas « à jouer »", (await find("Brest", "Marseille"))[0].played === true);
 
 // --- Terrain inversé en Coupe ------------------------------------------------------------------
-await predict(1, cup.id, 0, 4);
-await syncMatchesFromFixtures(db, [{ ...castanet, homeTeam: "Marseille", awayTeam: "Castanet" }]);
+// Date relative : la vraie est passée, et un prono n'est accepté qu'avant le coup d'envoi.
+const upcomingCup = { ...castanet, date: inHours(24) };
+await syncMatchesFromFixtures(db, [upcomingCup]);
+check("terrain inversé : prono posé avant l'inversion", await predict(1, cup.id, 0, 4));
+await syncMatchesFromFixtures(db, [{ ...upcomingCup, homeTeam: "Marseille", awayTeam: "Castanet" }]);
 const flipped = (await pick(cup.id))[0];
 check("terrain inversé : même match, prono retourné avec ses équipes", (await find("Marseille", "Castanet"))[0]?.id === cup.id && flipped.home_score === 4 && flipped.away_score === 0);
 
