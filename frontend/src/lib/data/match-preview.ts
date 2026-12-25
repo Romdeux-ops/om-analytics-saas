@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { getArticleImage } from "@/src/lib/data/article-image";
 import type { MatchKey } from "@/src/lib/preview/insights";
 import type { ComposedPreview, KeyPlayer, Tendency } from "@/src/lib/preview/compose";
+import { decodeHtmlEntities } from "@/src/lib/text/html-entities";
 
 export interface ScrapedPressArticle {
   title: string;
@@ -58,7 +59,12 @@ export function readTimeOf(paragraphs: readonly string[]): number {
   return Math.max(1, Math.round(words / 200));
 }
 
-function parseRssItems(xml: string): Array<{
+/** Texte d'une balise RSS : sans marqueurs CDATA, entités décodées, espaces normalisées. */
+function rssText(raw = ""): string {
+  return decodeHtmlEntities(raw.replace(/<!\[CDATA\[|\]\]>/g, "")).replace(/\s+/g, " ").trim();
+}
+
+export function parseRssItems(xml: string): Array<{
   title: string;
   link: string;
   source: string;
@@ -83,17 +89,11 @@ function parseRssItems(xml: string): Array<{
     const descMatch = block.match(/<description[\s\S]*?>([\s\S]*?)<\/description>/i);
     const pubDateMatch = block.match(/<pubDate[\s\S]*?>([\s\S]*?)<\/pubDate>/i);
 
-    const cleanCdata = (str?: string) =>
-      (str || "")
-        .replace(/<!\[CDATA\[|\]\]>/g, "")
-        .replace(/&(amp|quot|#39|apos);/g, (_, e: string) => ({ amp: "&", quot: '"', "#39": "'", apos: "'" })[e] ?? "")
-        .trim();
-
-    const rawTitle = cleanCdata(titleMatch?.[1]);
-    const link = cleanCdata(linkMatch?.[1]);
-    let source = cleanCdata(sourceMatch?.[1]) || "Presse sportive";
-    const description = cleanCdata(descMatch?.[1]).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    const pubDate = cleanCdata(pubDateMatch?.[1]);
+    const rawTitle = rssText(titleMatch?.[1]);
+    const link = rssText(linkMatch?.[1]);
+    let source = rssText(sourceMatch?.[1]) || "Presse sportive";
+    const description = rssText(descMatch?.[1]).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const pubDate = rssText(pubDateMatch?.[1]);
 
     if (!rawTitle || !link) continue;
 

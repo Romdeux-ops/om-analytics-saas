@@ -339,20 +339,17 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
           onMarkUnavailable={(player, reason) => handleMarkUnavailable(teamKey, player, reason)}
         />
 
-        {/* La feuille de match ne dit rien des absents : sans saisie du staff, on n'affirme rien. */}
-        {(!isOfficial(lineup.origin) || lineup.unavailable?.length) && (
-          <UnavailablePlayersSection
-            unavailable={lineup.unavailable ?? []}
-            teamName={teamName}
-            isEditable={editing}
-            onToggleReason={(id) => handleToggleUnavailableReason(teamKey, id)}
-            onRestorePlayer={(id) => handleRestorePlayer(teamKey, id)}
-            onAddClick={() => {
-              setEditingTeam(teamKey);
-              setIsAbsenceModalOpen(true);
-            }}
-          />
-        )}
+        <UnavailablePlayersSection
+          unavailable={lineup.unavailable ?? []}
+          teamName={teamName}
+          isEditable={editing}
+          onToggleReason={(id) => handleToggleUnavailableReason(teamKey, id)}
+          onRestorePlayer={(id) => handleRestorePlayer(teamKey, id)}
+          onAddClick={() => {
+            setEditingTeam(teamKey);
+            setIsAbsenceModalOpen(true);
+          }}
+        />
       </div>
     );
   }

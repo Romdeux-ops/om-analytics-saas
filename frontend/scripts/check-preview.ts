@@ -2,10 +2,14 @@
  * Contrôles de l'avant-match calculé (pas de framework de test dans le projet).
  * Usage : `bun scripts/check-preview.ts` depuis `frontend/`.
  */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { UnavailablePlayersSection } from "@/src/components/simulation/UnavailablePlayersSection";
 import { composePreview, type ComposeInput, type TeamSheet } from "@/src/lib/preview/compose";
 import { buildLeague, buildTeamProfile, rankOn, streak, tableOf, type SeasonMatch } from "@/src/lib/preview/season-stats";
-import { readOverrides } from "@/src/lib/data/match-preview";
+import { parseRssItems, readOverrides } from "@/src/lib/data/match-preview";
 import { parseEvent } from "@/src/lib/data/season-matches";
+import { decodeHtmlEntities } from "@/src/lib/text/html-entities";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -88,6 +92,32 @@ const parsed = parseEvent({
   ],
 });
 check("lecture ESPN : but du temps additionnel", parsed?.goals[0]?.minute === 90 && parsed.goals[0].side === "home" && parsed.stats === null);
+
+// Revue de presse : entités des flux RSS.
+const decodes = (label: string, raw: string, expected: string) => {
+  const actual = decodeHtmlEntities(raw);
+  check(`entités : ${label}`, actual === expected, actual === expected ? "" : `« ${actual} » au lieu de « ${expected} »`);
+};
+decodes("hexadécimales, casse indifférente", "d&#xE9;luge face &#Xe0; Rennes", "déluge face à Rennes");
+decodes("décimales, zéros en tête compris", "l&#039;OM &#233;limin&#233; &#8217;", "l'OM éliminé ’");
+decodes("hors du plan de base", "&#x26BD; &#128309;", "⚽ 🔵");
+decodes("nommées, casse respectée", "&Eacute;quipe &eacute;lue &laquo;&nbsp;c&oelig;ur&nbsp;&raquo; &hellip;", "Équipe élue «\u00a0cœur\u00a0» …");
+decodes("une seule passe", "&amp;lt;b&amp;gt; &amp;#xE9; &#38;eacute;", "&lt;b&gt; &#xE9; &eacute;");
+decodes("inconnues ou invalides laissées telles quelles", "&inconnue; &constructor; &#0; &#xD800; &#x110000; &#; OM & PSG", "&inconnue; &constructor; &#0; &#xD800; &#x110000; &#; OM & PSG");
+
+const [plain, cdata] = parseRssItems(`<rss><channel>
+  <item><title>L&#x2019;OM, &#xE9;pisode 2&#xA0;: face &#xE0; Dortmund - La Provence</title><link>https://exemple.test/a?x=1&amp;y=2</link></item>
+  <item><title><![CDATA[L&#039;OM &lt;script&gt; & co]]></title><link>https://exemple.test/b</link><source url="https://exemple.test">L&#039;&Eacute;quipe</source></item>
+</channel></rss>`);
+check("flux : titre, source et lien décodés", plain.title === "L’OM, épisode 2 : face à Dortmund" && plain.source === "La Provence" && plain.link === "https://exemple.test/a?x=1&y=2", JSON.stringify(plain));
+check("flux : CDATA décodé, source comprise", cdata.title === "L'OM <script> & co" && cdata.source === "L'Équipe", JSON.stringify(cdata));
+check("flux : une balise décodée s'affiche comme du texte", renderToStaticMarkup(createElement("p", null, cdata.title)) === "<p>L&#x27;OM &lt;script&gt; &amp; co</p>");
+
+// Une liste d'absents vide veut dire « on ne sait pas » : rien pour le lecteur, la saisie pour le staff.
+const absences = (isEditable: boolean) =>
+  renderToStaticMarkup(createElement(UnavailablePlayersSection, { teamName: "Marseille", isEditable, onAddClick: () => {} }));
+check("absents inconnus : rien n'est affirmé au lecteur", absences(false) === "");
+check("absents inconnus : le staff peut toujours déclarer", absences(true).includes("+ Déclarer"));
 
 console.log(failures === 0 ? "\nTout est conforme." : `\n${failures} contrôle(s) en échec.`);
 process.exit(failures === 0 ? 0 : 1);
