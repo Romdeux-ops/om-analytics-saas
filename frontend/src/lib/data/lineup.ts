@@ -1,11 +1,11 @@
 import { unstable_cache } from "next/cache";
+import { injuredIn } from "@/src/lib/lineup/origin";
 import type {
   Formation,
   LineupSlot,
   PlayerPosition,
   ProbableLineup,
   RosterPlayer,
-  UnavailablePlayer,
 } from "@/src/lib/types/lineup";
 
 // ---------------------------------------------------------------------------
@@ -428,9 +428,7 @@ export function buildProbableLineup(
   const substitutes = available.filter((p) => !used.has(p.id)).slice(0, 9);
 
   // Joueurs indisponibles (blessés recensés dans l'effectif)
-  const unavailable: UnavailablePlayer[] = roster
-    .filter((p) => p.isInjured)
-    .map((p) => ({ player: p, reason: "injured" as const }));
+  const unavailable = injuredIn(roster);
 
   return {
     origin: "squad",

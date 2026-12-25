@@ -83,6 +83,8 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
       (lineups || data.competition !== "coupe") && (
         <ProbableLineupsSection
           lineups={lineups}
+          sheetAbsences={data.sheetAbsences}
+          matchDate={match.date}
           homeTeamName={match.home_team_name}
           awayTeamName={match.away_team_name}
           matchId={match.id}

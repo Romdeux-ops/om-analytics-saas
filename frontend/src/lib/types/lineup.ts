@@ -44,6 +44,10 @@ export type AbsenceReason = "injured" | "suspended";
 export interface UnavailablePlayer {
   player: RosterPlayer;
   reason: AbsenceReason;
+  /** Qui l'affirme. Absent des compositions enregistrées avant l'ajout de ce champ. */
+  source?: "staff" | "espn";
+  /** Date de la déclaration, ou du relevé de l'effectif (ISO 8601). */
+  asOf?: string;
 }
 
 /**

@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { absenceSourceLabel } from "@/src/lib/lineup/origin";
 import type { UnavailablePlayer } from "@/src/lib/types/lineup";
 
 interface UnavailablePlayersSectionProps {
@@ -49,17 +50,20 @@ export const UnavailablePlayersSection = memo(function UnavailablePlayersSection
         {unavailable.length === 0 ? (
           <li className="editorial py-2 text-base text-ink/55">Aucun absent déclaré pour l&apos;instant.</li>
         ) : (
-          unavailable.map(({ player, reason }) => {
+          unavailable.map(({ player, reason, source, asOf }) => {
             const isInjured = reason === "injured";
             const label = isInjured ? "Blessé" : "Suspendu";
 
             return (
               <li key={player.id} className="flex items-center justify-between gap-3 border-b border-ink/15 py-1.5">
-                <p className="min-w-0 truncate text-xs">
-                  {player.jersey !== null && <span className="mr-1.5 tabular text-ink/50">{player.jersey}</span>}
-                  <span className="font-bold uppercase line-through decoration-ink decoration-2">{player.shortName}</span>
-                  <span className="label ml-2 text-ink/50">{player.position}</span>
-                </p>
+                <div className="min-w-0 text-xs">
+                  <p className="truncate">
+                    {player.jersey !== null && <span className="mr-1.5 tabular text-ink/50">{player.jersey}</span>}
+                    <span className="font-bold uppercase line-through decoration-ink decoration-2">{player.shortName}</span>
+                    <span className="label ml-2 text-ink/50">{player.position}</span>
+                  </p>
+                  <p className="mt-0.5 text-ink/60">{absenceSourceLabel({ source, asOf })}</p>
+                </div>
 
                 <span className="flex shrink-0 items-center gap-1.5">
                   {isEditable && onToggleReason ? (

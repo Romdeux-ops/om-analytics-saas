@@ -4,10 +4,11 @@
  * Blessures et départs, que la source ne date pas, sont laissés de côté.
  * Usage : `bun scripts/measure-lineups.ts` depuis `frontend/` (lit ESPN, environ une minute).
  */
+import { parseMatchSheet, type EspnSheetSide, type SheetSide } from "@om/db/match-sheet";
 import { currentSeasonYear } from "@om/db/season";
 import { fetchEspn } from "@/src/lib/data/match-sheets";
 import { parseEvent, seasonMonths } from "@/src/lib/data/season-matches";
-import { lineupFromLastMatch, parseMatchSheet, type EspnSheetSide, type SheetSide } from "@/src/lib/lineup/match-sheet";
+import { lineupFromLastMatch } from "@/src/lib/lineup/match-sheet";
 import type { SeasonMatch } from "@/src/lib/preview/season-stats";
 
 const LEAGUE = "fra.1";

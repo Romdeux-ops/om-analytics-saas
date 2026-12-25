@@ -2,10 +2,11 @@
  * Contrôles de la feuille de match et du onze probable, sur des données figées.
  * Usage : `bun scripts/check-lineups.ts` depuis `frontend/`.
  */
+import { parseMatchSheet, type EspnSheetSide, type SheetSide } from "@om/db/match-sheet";
 import { buildProbableLineup } from "@/src/lib/data/lineup";
 import { applyCustomLineup } from "@/src/lib/data/match-lineups";
-import { lineupFromLastMatch, officialLineup, parseMatchSheet, placeStarters, type EspnSheetSide, type SheetSide } from "@/src/lib/lineup/match-sheet";
-import { originLabel } from "@/src/lib/lineup/origin";
+import { lineupFromLastMatch, officialLineup, placeStarters } from "@/src/lib/lineup/match-sheet";
+import { absenceSourceLabel, originLabel } from "@/src/lib/lineup/origin";
 import { rateablePlayersOf } from "@/src/lib/predictions/rateable";
 import type { MatchLineups, PlayerPosition, RosterPlayer } from "@/src/lib/types/lineup";
 
@@ -96,6 +97,11 @@ check("joueur parti : remplacé aussi", !ids(sheet.home, squad.filter((p) => p.i
 const KNOWN = ["Amine Harit", "Igor Paixão"].map((displayName, i) => player(displayName, "FWD", { displayName, starts: 12 - i }));
 const wings = buildProbableLineup([...squad.filter((p) => p.position !== "FWD"), ...KNOWN], "4-3-3").starters;
 check("repli : Paixão à gauche, Harit à droite", wings.find((s) => s.role === "LW")?.player.id === "Igor Paixão" && wings.find((s) => s.role === "RW")?.player.id === "Amine Harit");
+
+// --- Source et date des absents ------------------------------------------------
+check("blessé signalé par ESPN : source et date du relevé", without.unavailable?.[0]?.source === "espn" && !!without.unavailable[0].asOf);
+check("déclaré par le staff : daté à l'heure de Paris", absenceSourceLabel({ source: "staff", asOf: "2026-12-29T23:30:00Z" }) === "Déclaré par la rédaction le 30 décembre 2026");
+check("ancienne saisie : ni source ni date inventées", absenceSourceLabel({}) === "Source et date non enregistrées");
 
 // --- Notes -------------------------------------------------------------------
 const official = officialLineup(sheet.away, []);
