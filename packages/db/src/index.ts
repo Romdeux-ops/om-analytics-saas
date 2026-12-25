@@ -1,6 +1,6 @@
 export { createDb, type Db } from "./client";
 export * from "./schema";
-export { eq, and, asc, desc, inArray, or } from "drizzle-orm";
+export { eq, and, asc, desc, inArray, or, sql } from "drizzle-orm";
 export { currentSeasonYear, formatSeason, seasonCode } from "./season";
 export {
   getMatchById,

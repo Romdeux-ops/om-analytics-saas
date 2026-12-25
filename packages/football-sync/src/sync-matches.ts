@@ -6,6 +6,7 @@ import {
   matches,
   predictions,
   scoreMatchPredictions,
+  sql,
   type Db,
   type SnapshotFixture,
 } from "@om/db";
@@ -66,6 +67,27 @@ export async function syncClubCoaches(db: Db, coaches: ReadonlyMap<string, strin
     updated++;
   }
   return updated;
+}
+
+/**
+ * Recopie l'entraîneur actuel des deux clubs sur chaque match qui n'a pas commencé. Au coup d'envoi, le nom est figé :
+ * la condition est celle de la base, donc un match reporté est suivi jusqu'à sa nouvelle date.
+ * Un match commencé sans nom reste sans nom.
+ */
+export async function recordMatchCoaches(db: Db): Promise<number> {
+  const coachOf = (clubId: typeof matches.homeTeamId | typeof matches.awayTeamId) =>
+    sql<string | null>`(SELECT ${clubs.coach} FROM ${clubs} WHERE ${clubs.id} = ${clubId})`;
+  const homeCoach = coachOf(matches.homeTeamId);
+  const awayCoach = coachOf(matches.awayTeamId);
+  const recorded = await db
+    .update(matches)
+    .set({ homeCoach, awayCoach, updatedAt: new Date() })
+    .where(
+      sql`NOT match_has_kicked_off(${matches.id})
+        AND (${matches.homeCoach}, ${matches.awayCoach}) IS DISTINCT FROM (${homeCoach}, ${awayCoach})`,
+    )
+    .returning({ id: matches.id });
+  return recorded.length;
 }
 
 /** Heure de repli quand seul le jour est connu : midi, donc avant tout coup d'envoi possible ce jour-là. */
@@ -196,8 +218,13 @@ export async function syncMatchesFromFixtures(
       );
     if (!changed) continue;
 
+    // L'entraîneur suit son équipe si le terrain est inversé, et disparaît avec elle si l'équipe change.
+    const coachOf = (clubId: number) =>
+      clubId === existing.homeTeamId ? existing.homeCoach : clubId === existing.awayTeamId ? existing.awayCoach : null;
+    const coaches = { homeCoach: coachOf(homeTeamId), awayCoach: coachOf(awayTeamId) };
+
     await db.transaction(async (tx) => {
-      await tx.update(matches).set({ ...values, updatedAt: new Date() }).where(eq(matches.id, existing.id));
+      await tx.update(matches).set({ ...values, ...coaches, updatedAt: new Date() }).where(eq(matches.id, existing.id));
       // Terrain inversé (fréquent en Coupe) : un prono « 0-3 » doit suivre ses équipes.
       if (existing.homeTeamId === awayTeamId && existing.awayTeamId === homeTeamId) {
         await tx
