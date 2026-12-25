@@ -1,5 +1,6 @@
 /**
- * Contrôles des droits sur les tables que seule la synchro écrit : lecture pour tous, écriture pour elle seule.
+ * Contrôles des droits sur les tables que visiteurs et comptes connectés ne font que lire : la synchro et le site y
+ * écrivent avec le rôle propriétaire.
  * Usage : `bun run db:check-access`. Toutes les migrations sont rejouées sur une base embarquée (PGlite), avec les
  * droits que Supabase accorde d'office aux nouvelles tables.
  */
@@ -12,9 +13,12 @@ function check(label: string, ok: boolean, detail = "") {
   console.log(`${ok ? "✓" : "✗"} ${label}${detail ? ` — ${detail}` : ""}`);
 }
 
+/** Première des migrations qui retirent les droits accordés d'office. */
 const MIGRATION = "20261225190000_simulation_params_read_only.sql";
 const PUBLIC_ROLES = ["anon", "authenticated"] as const;
-const READ_ONLY_TABLES = ["simulation_params", "prediction_log", "season_projections"];
+const READ_ONLY_TABLES = [
+  "clubs", "players", "matches", "football_snapshots", "news_items", "simulation_params", "prediction_log", "season_projections",
+];
 
 const pg = await createSupabaseTestDb(MIGRATION);
 const privileges = async (table: string, role: string) =>
@@ -40,26 +44,18 @@ async function refusal(role: string, sql: string): Promise<string | null> {
 }
 
 await upsertSimulationParams(pg.db, "ligue1", { version: 1 });
-check("avant la migration : le défaut est bien reproduit", (await privileges("simulation_params", "anon")).includes("TRUNCATE"));
+check("avant la migration : le défaut est bien reproduit", (await privileges("simulation_params", "anon")).includes("TRUNCATE") && (await privileges("matches", "anon")).includes("TRUNCATE"));
 for (const sql of readMigrations({ from: MIGRATION })) await pg.exec(sql);
 
 for (const table of READ_ONLY_TABLES) {
   for (const role of PUBLIC_ROLES) {
     const granted = await privileges(table, role);
     check(`${table} : ${role} n'a que la lecture`, granted === "SELECT", granted);
-  }
-}
-
-for (const role of PUBLIC_ROLES) {
-  check(`${role} lit simulation_params`, (await refusal(role, "DO $$ BEGIN ASSERT (SELECT count(*) FROM simulation_params) = 1; END $$")) === null);
-  for (const sql of [
-    "INSERT INTO simulation_params (key, params) VALUES ('x', '{}')",
-    "UPDATE simulation_params SET params = '{}'",
-    "DELETE FROM simulation_params",
-    "TRUNCATE simulation_params",
-  ]) {
-    const message = await refusal(role, sql);
-    check(`${role} : ${sql.split(" ")[0]} refusé`, message?.includes("permission denied") === true, message ?? "accepté");
+    check(`${table} : ${role} peut lire`, (await refusal(role, `SELECT * FROM ${table}`)) === null);
+    for (const sql of [`INSERT INTO ${table} DEFAULT VALUES`, `DELETE FROM ${table}`, `TRUNCATE ${table} CASCADE`]) {
+      const message = await refusal(role, sql);
+      check(`${table} : ${sql.split(" ")[0]} refusé à ${role}`, message?.includes("permission denied") === true, message ?? "accepté");
+    }
   }
 }
 
