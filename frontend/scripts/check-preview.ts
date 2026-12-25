@@ -23,11 +23,11 @@ TEAMS.forEach((home, h) =>
     const homeGoals = (h * 7 + a * 3) % 4;
     const awayGoals = (h * 5 + a * 11) % 3;
     const goals = [
-      ...Array.from({ length: homeGoals }, (_, i) => ({ side: "home" as const, minute: 10 + i * 35, scorer: `Joueur ${h}${i % 2}`, penalty: false, ownGoal: false })),
-      ...Array.from({ length: awayGoals }, (_, i) => ({ side: "away" as const, minute: 20 + i * 60, scorer: `Joueur ${a}0`, penalty: false, ownGoal: false })),
+      ...Array.from({ length: homeGoals }, (_, i) => ({ side: "home" as const, minute: 10 + i * 35, clock: `${10 + i * 35}'`, scorer: `Joueur ${h}${i % 2}`, penalty: false, ownGoal: false })),
+      ...Array.from({ length: awayGoals }, (_, i) => ({ side: "away" as const, minute: 20 + i * 60, clock: `${20 + i * 60}'`, scorer: `Joueur ${a}0`, penalty: false, ownGoal: false })),
     ].sort((x, y) => x.minute - y.minute);
     const stats = (n: number) => ({ possession: 40 + n * 2, shots: 8 + n, shotsOnTarget: 3 + (n % 4), corners: 3 + (n % 5) });
-    season.push({ id: `${h}-${a}`, date: new Date(START + season.length * 86_400_000).toISOString(), home, away, homeGoals, awayGoals, goals, stats: { home: stats(h), away: stats(a) } });
+    season.push({ id: `${h}-${a}`, date: new Date(START + season.length * 86_400_000).toISOString(), home, away, homeGoals, awayGoals, goals, shootout: null, extraTime: false, stats: { home: stats(h), away: stats(a) } });
   }),
 );
 

@@ -7,16 +7,8 @@ interface SimulationLock {
   detail: string;
 }
 
-/** Pourquoi le simulateur est fermé pour ce match, dans les mots du programme. */
+/** Pourquoi le simulateur est fermé pour ce match à venir, dans les mots du programme. */
 export function simulationLock({ match, competition }: Pick<MatchPresentationData, "match" | "competition">): SimulationLock {
-  if (match.played) {
-    return {
-      title: "Match joué",
-      short: "Match joué — le simulateur est fermé",
-      headline: "C'est joué.",
-      detail: "Ce match a eu lieu : seul le prochain match du calendrier peut être simulé.",
-    };
-  }
   if (competition === "coupe") {
     return {
       title: "Pas de simulation en Coupe",

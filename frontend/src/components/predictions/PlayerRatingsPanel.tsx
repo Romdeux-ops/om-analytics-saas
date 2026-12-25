@@ -6,7 +6,8 @@ import { useAuth } from "@/src/components/auth/AuthProvider";
 import { Button } from "@/src/components/ui/Button";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import { submitRatingsAction } from "@/src/lib/predictions/actions";
-import { RATING_DEFAULT, RATING_MAX, RATING_MIN, RATING_STEP } from "@/src/lib/predictions/constants";
+import { RATING_DEFAULT, RATING_MAX, RATING_MIN, RATING_MIN_VOTES, RATING_STEP } from "@/src/lib/predictions/constants";
+import { canSeeRatings, hasEnoughVotes, motmVerdict } from "@/src/lib/predictions/ratings-summary";
 import type { MatchRatingsData, MotmSummary, PlayerRatingSummary, RateablePlayer } from "@/src/lib/predictions/types";
 import { formatRating } from "@/src/lib/predictions/window";
 import { cn } from "@/src/lib/ui/cn";
@@ -40,7 +41,7 @@ export function PlayerRatingsPanel({ data }: PlayerRatingsPanelProps) {
 
   const hasVoted = Object.keys(data.mine).length > 0;
   const isOpen = data.window === "open";
-  const showCommunity = data.window === "closed" || hasVoted;
+  const showCommunity = canSeeRatings(data);
   const summaryByKey = useMemo(() => new Map(data.summary.map((s) => [s.key, s])), [data.summary]);
 
   const starters = data.players.filter((p) => p.starter);
@@ -130,7 +131,7 @@ export function PlayerRatingsPanel({ data }: PlayerRatingsPanelProps) {
         {!showCommunity && (
           <p className="editorial mb-4 text-lg text-ink/70">
             Note les joueurs que tu as vus et désigne ton homme du match. Les moyennes de la communauté
-            s&apos;affichent une fois ton vote envoyé.
+            s&apos;affichent une fois ton vote envoyé, à partir de {RATING_MIN_VOTES} votes par joueur.
           </p>
         )}
 
@@ -269,7 +270,7 @@ function PlayerRatingRow({
           {summary && (
             <span className="sm:hidden">
               {" "}
-              · Fans {formatRating(summary.average)} ({summary.votes})
+              · Fans {hasEnoughVotes(summary.votes) ? formatRating(summary.average) : "–"} ({summary.votes})
             </span>
           )}
         </p>
@@ -278,7 +279,9 @@ function PlayerRatingRow({
       <div className="hidden text-right sm:block">
         {summary ? (
           <>
-            <span className="display text-3xl leading-none tabular text-accent-text">{formatRating(summary.average)}</span>
+            {hasEnoughVotes(summary.votes) && (
+              <span className="display text-3xl leading-none tabular text-accent-text">{formatRating(summary.average)}</span>
+            )}
             <span className="label block text-ink/50">
               {summary.votes} vote{summary.votes > 1 ? "s" : ""}
             </span>
@@ -355,7 +358,7 @@ function RatingStep({
 }
 
 function MotmPodium({ motm }: { motm: MotmSummary[] }) {
-  const total = motm.reduce((sum, m) => sum + m.votes, 0);
+  const { total, winners } = motmVerdict(motm);
   const podium = motm.slice(0, 3);
 
   return (
@@ -366,6 +369,8 @@ function MotmPodium({ motm }: { motm: MotmSummary[] }) {
       />
       {podium.length === 0 ? (
         <p className="editorial text-lg text-ink/60">Personne n&apos;a encore désigné d&apos;homme du match.</p>
+      ) : winners.length === 0 ? (
+        <p className="editorial text-lg text-ink/60">Il faut {RATING_MIN_VOTES} votes pour établir le podium.</p>
       ) : (
         <ol className="grid border-l border-t border-ink sm:grid-cols-3">
           {podium.map((entry, i) => {

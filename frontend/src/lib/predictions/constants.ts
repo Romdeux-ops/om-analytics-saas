@@ -11,5 +11,9 @@ export const RATING_DEFAULT = 6;
 export const RATING_OPENS_AFTER_MS = 2 * HOUR;
 export const RATING_CLOSES_AFTER_MS = 72 * HOUR;
 export const MAX_RATED_PLAYERS = 30;
+/** En dessous, une moyenne ou un joueur du match ne dit que l'avis de quelques-uns : on ne l'affiche pas. */
+export const RATING_MIN_VOTES = 5;
 
 export const LEADERBOARD_SIZE = 50;
+/** Sur la page d'un match terminé : tête du classement et auteurs du score exact cités. */
+export const WRAP_UP_SIZE = 5;

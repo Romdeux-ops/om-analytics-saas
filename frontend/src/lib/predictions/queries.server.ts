@@ -6,6 +6,7 @@ import {
   getPreMatchPredictions,
   type MatchView,
 } from "@om/db";
+import { PREDICTION_POINTS } from "@om/db/prediction-points";
 import { getAuthUser } from "@/src/lib/auth/session";
 import { getAllOmFixtures } from "@/src/lib/data/calendar";
 import { getCompetition } from "@/src/lib/data/competitions";
@@ -15,7 +16,7 @@ import { getDb } from "@/src/lib/db";
 import { createClient } from "@/src/lib/supabase/server";
 import { createPublicClient } from "@/src/lib/supabase/public";
 import { isOmTeam } from "@/src/lib/ui/teams";
-import { LEADERBOARD_SIZE, RATING_CLOSES_AFTER_MS, RATING_OPENS_AFTER_MS } from "./constants";
+import { LEADERBOARD_SIZE, RATING_CLOSES_AFTER_MS, RATING_OPENS_AFTER_MS, WRAP_UP_SIZE } from "./constants";
 import { modelSideOf, seasonDuel } from "./duel";
 import { normalizePlayerName, rateablePlayersOf } from "./rateable";
 import type {
@@ -23,6 +24,7 @@ import type {
   LeaderboardEntry,
   MatchCommunityData,
   MatchPredictionData,
+  MatchPredictors,
   MatchRatingsData,
   MatchToRate,
   ModelSide,
@@ -162,6 +164,7 @@ export async function getMatchRatingsData(
     players,
     mine: {},
     myMotm: null,
+    votesReadable: true,
     summary: [],
     motm: [],
   };
@@ -205,16 +208,64 @@ export async function getMatchRatingsData(
     (motmRes.data ?? []) as { player_key: string; player_name: string; votes: number }[]
   ).map((row) => ({ key: row.player_key, name: row.player_name, votes: Number(row.votes) }));
 
-  return { ...base, mine, myMotm: myMotmRes?.data?.player_key ?? null, summary, motm };
+  return {
+    ...base,
+    mine,
+    myMotm: myMotmRes?.data?.player_key ?? null,
+    votesReadable: !summaryRes.error && !motmRes.error,
+    summary,
+    motm,
+  };
 }
 
-export async function getMatchCommunityData(match: MatchView): Promise<MatchCommunityData> {
+export async function getMatchCommunityData(match: MatchView, finished: boolean): Promise<MatchCommunityData> {
   const user = await getAuthUser();
-  const [prediction, ratings] = await Promise.all([
+  const [prediction, ratings, predictors, leaderboard] = await Promise.all([
     getMatchPredictionData(match, user?.id),
     getMatchRatingsData(match, user?.id),
+    finished ? getMatchPredictors(match.id) : null,
+    finished ? getLeaderboard(WRAP_UP_SIZE) : [],
   ]);
-  return { prediction, ratings };
+  return { userId: user?.id ?? null, prediction, ratings, wrapUp: finished ? { predictors, leaderboard } : null };
+}
+
+/** Les pronos d'un match sont lisibles par tous dès le coup d'envoi (RLS `predictions_read`). */
+async function getMatchPredictors(matchId: number): Promise<MatchPredictors | null> {
+  const supabase = await createClient();
+  const withPoints = (points: number) =>
+    supabase
+      .from("predictions")
+      .select("user_id", { count: "exact" })
+      .eq("match_id", matchId)
+      .eq("points", points)
+      // Pas `updated_at` : la correction des pronos le réécrit.
+      .order("created_at")
+      .limit(WRAP_UP_SIZE);
+  const [exact, outcome, miss] = await Promise.all([
+    withPoints(PREDICTION_POINTS.exact),
+    withPoints(PREDICTION_POINTS.outcome),
+    withPoints(PREDICTION_POINTS.miss),
+  ]);
+  const error = exact.error ?? outcome.error ?? miss.error;
+  warn("pronostiqueurs du match", error);
+  if (error) return null;
+
+  const ids = (exact.data ?? []).map((row) => row.user_id as string);
+  const profiles = ids.length > 0 ? await supabase.from("profiles").select("id, display_name").in("id", ids) : null;
+  warn("profils des pronostiqueurs", profiles?.error);
+  const names = new Map((profiles?.data ?? []).map((p) => [p.id as string, p.display_name as string]));
+
+  const exactCount = exact.count ?? 0;
+  const outcomeCount = outcome.count ?? 0;
+  return {
+    scored: exactCount + outcomeCount + (miss.count ?? 0),
+    exactCount,
+    outcomeCount,
+    exact: ids.flatMap((userId) => {
+      const displayName = names.get(userId);
+      return displayName ? [{ userId, displayName }] : [];
+    }),
+  };
 }
 
 /** Côté de l'OM dans une affiche ; tous les matchs de la table sont des matchs de l'OM. */

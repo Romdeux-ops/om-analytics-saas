@@ -10,6 +10,8 @@ export interface SeasonGoal {
   /** Équipe créditée du but. */
   side: Side;
   minute: number;
+  /** Minute telle que publiée : « 90'+4' ». */
+  clock: string;
   scorer: string | null;
   penalty: boolean;
   ownGoal: boolean;
@@ -31,6 +33,9 @@ export interface SeasonMatch {
   homeGoals: number;
   awayGoals: number;
   goals: SeasonGoal[];
+  /** Tirs au but, absents du score. */
+  shootout: { home: number; away: number } | null;
+  extraTime: boolean;
   stats: { home: SideMatchStats; away: SideMatchStats } | null;
 }
 

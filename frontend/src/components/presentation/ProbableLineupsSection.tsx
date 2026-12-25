@@ -30,6 +30,8 @@ interface ProbableLineupsSectionProps {
   awayTeamName: string;
   matchId?: number;
   isAdmin?: boolean;
+  /** Numéro de rubrique, quand la section suit l'ordre du programme d'avant-match. */
+  index?: string;
   onLineupsChange?: (updated: MatchLineups) => void;
 }
 
@@ -39,6 +41,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   awayTeamName,
   matchId,
   isAdmin = false,
+  index,
   onLineupsChange,
 }: ProbableLineupsSectionProps) {
   const router = useRouter();
@@ -362,7 +365,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   return (
     <section>
       <SectionHeading
-        index="05"
+        index={index}
         className="flex-wrap md:flex-nowrap"
         title={official ? "Les onze officiels" : "Les onze probables"}
         subtitle={
