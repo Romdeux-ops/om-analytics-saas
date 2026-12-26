@@ -1,3 +1,5 @@
+import { currentSeasonYear } from "@om/db/season";
+import { pointAdjustmentsAt } from "@om/db/point-adjustments";
 import {
   DiffCell,
   PointsCell,
@@ -77,6 +79,23 @@ function ZoneLegend({ standings }: { standings: readonly StandingRow[] }) {
   );
 }
 
+/** Pourquoi un total ne correspond pas aux victoires et aux nuls. */
+function PointAdjustmentNotes() {
+  return pointAdjustmentsAt(currentSeasonYear(), new Date()).map(({ club, points, authority, effectiveOn, sourceUrl }) => {
+    const count = Math.abs(points);
+    const day = new Date(effectiveOn).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    return (
+      <p key={`${club}-${effectiveOn}`} className="label mt-3 text-ink/70">
+        {shortTeamName(club)} : {count} point{count > 1 ? "s" : ""} {points < 0 ? "retiré" : "rendu"}
+        {count > 1 ? "s" : ""} par la {authority} le {day} ·{" "}
+        <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="border-b border-ink hover:border-accent">
+          Source
+        </a>
+      </p>
+    );
+  });
+}
+
 interface StandingsTableProps {
   standings: readonly StandingRow[];
   title: string;
@@ -125,6 +144,7 @@ export function StandingsTable({ standings, title, season, badgeLabel, competiti
         <ZoneLegend standings={standings} />
         <p className="label text-ink/50">{standings.length} clubs</p>
       </div>
+      {competition === "ligue1" && <PointAdjustmentNotes />}
       <DataFreshness competitions={[competition]} className="mt-3" />
     </section>
   );

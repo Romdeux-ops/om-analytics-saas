@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { ThemeProvider } from "@/src/components/ui/ThemeProvider";
 import { AppProviders } from "@/src/components/auth/AppProviders";
+import { SESSION_HINT_SCRIPT } from "@/src/lib/auth/session-hint";
 import { BRAND_COLORS, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/src/lib/site";
 import { fontVariables } from "./fonts";
 import "./globals.css";
@@ -44,6 +45,7 @@ export default function RootLayout({
   return (
     <html lang="fr" suppressHydrationWarning>
       <body className={`${fontVariables} antialiased`}>
+        <script dangerouslySetInnerHTML={{ __html: SESSION_HINT_SCRIPT }} />
         <ThemeProvider>
           <AppProviders>{children}</AppProviders>
         </ThemeProvider>

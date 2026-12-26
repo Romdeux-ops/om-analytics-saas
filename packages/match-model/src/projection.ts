@@ -13,6 +13,8 @@ export interface ProjectedClub {
   club: string;
   rank: number;
   points: number;
+  /** Points gagnés sur le terrain, s'ils diffèrent de `points` : un retrait ne ralentit pas le rythme du club. */
+  earned?: number;
   played: number;
   goalDifference: number;
 }
@@ -65,7 +67,7 @@ export function projectTopPlaces({ clubs, places, paceError, draws = SEASON_DRAW
   const rows = [...clubs].sort((a, b) => (a.club < b.club ? -1 : 1)).map((row) => {
     const rest = rounds - row.played;
     if (row.played === 0 || rest < 0) throw new Error(`${row.club} : ${row.played} match(s) joué(s), projection impossible.`);
-    return { ...row, rest, pace: row.points / row.played, error: rest > 0 ? paceError(row.played, rest) : 0 };
+    return { ...row, rest, pace: (row.earned ?? row.points) / row.played, error: rest > 0 ? paceError(row.played, rest) : 0 };
   });
   const random = mulberry(seed);
   const hits = rows.map(() => 0);

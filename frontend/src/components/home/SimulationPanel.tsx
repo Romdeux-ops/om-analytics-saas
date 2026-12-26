@@ -36,7 +36,11 @@ function FeaturedMatchBanner({ match }: { match: MatchView }) {
       </div>
 
       <div className="mt-8 flex flex-col items-start justify-between gap-4 border-t border-paper/25 pt-5 sm:flex-row sm:items-center">
-        <p className="label text-paper/60">Onze probables · remplaçants · duel des coachs · moteur IA</p>
+        <p className="label text-paper/60">
+          Onze probables · remplaçants · duel des coachs
+          {/* Le modèle ne couvre que la Ligue 1 : ailleurs, la simulation est illustrative. */}
+          {match.competition === "ligue1" && " · modèle statistique"}
+        </p>
         <span className="label inline-flex items-center gap-3 border border-paper bg-accent px-6 py-4 text-sm text-on-accent transition-all duration-150 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 group-hover:shadow-[5px_5px_0_0_var(--paper)] group-active:translate-x-0 group-active:translate-y-0 group-active:shadow-none">
           Lancer la simulation <span className="arrow">→</span>
         </span>
@@ -97,9 +101,9 @@ export async function SimulationPanel() {
       <div className="mx-auto max-w-[1400px] px-4 md:px-8 lg:px-12">
         <div className="flex items-baseline justify-between gap-2 border-b border-paper/25 pb-3">
           <p className="label text-paper/60">
-            <span className="text-accent-inverse">03</span> — Simulation IA
+            <span className="text-accent-inverse">03</span> — Simulation
           </p>
-          <p className="label flex items-center gap-2 text-paper/60">Moteur actif</p>
+          <p className="label flex items-center gap-2 text-paper/60">Minute par minute</p>
         </div>
 
         {matches.length === 0 ? (

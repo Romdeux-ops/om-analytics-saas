@@ -18,6 +18,7 @@ import {
   type Discrepancy,
 } from "./data-audit";
 import { parisMinute } from "./dates";
+import { applyPointAdjustments, pointAdjustmentsAt } from "@om/db/point-adjustments";
 import { fetchEspnFixtures, fetchEspnStandings } from "./espn";
 import { fetchEspnRoster } from "./espn-roster";
 import { KNOWN_DISCREPANCIES } from "./known-discrepancies";
@@ -79,7 +80,9 @@ if (snapshots) {
       checked.push(`calendrier Ligue 1 de l'OM : ${ligue1.fixtures.length} matchs (${synced}), ${espnFixtures.length} chez ESPN`);
     }
     if (espnStandings) {
-      discrepancies.push(...compareStandings(ligue1.standings, espnStandings));
+      // Même correction que la synchro : un retrait de points connu n'est pas un écart.
+      const official = applyPointAdjustments(espnStandings, pointAdjustmentsAt(seasonYear, new Date()));
+      discrepancies.push(...compareStandings(ligue1.standings, official));
       checked.push(`classement Ligue 1 : ${ligue1.standings.length} clubs (${synced}), ${espnStandings.length} chez ESPN`);
     }
   }

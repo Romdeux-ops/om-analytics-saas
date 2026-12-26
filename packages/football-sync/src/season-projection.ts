@@ -16,7 +16,17 @@ export function buildSeasonProjection(standings: readonly SnapshotStanding[], se
   if (standings.length === 0 || standings.some((row) => row.played < MIN_PLAYED)) return null;
   const season = seasonCode(seasonYear);
   const clubs = standings
-    .map((row) => ({ club: row.clubName, rank: row.rank, points: row.points, played: row.played, goalDifference: row.goalsFor - row.goalsAgainst }))
+    .map((row) => {
+      const earned = 3 * row.won + row.drawn;
+      return {
+        club: row.clubName,
+        rank: row.rank,
+        points: row.points,
+        ...(earned === row.points ? {} : { earned }),
+        played: row.played,
+        goalDifference: row.goalsFor - row.goalsAgainst,
+      };
+    })
     .sort((a, b) => a.rank - b.rank);
   const places = clubs.filter((_, i) => ligue1Zone(i + 1, clubs.length) === "champions-league").length;
   return {
