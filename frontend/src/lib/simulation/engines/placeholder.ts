@@ -143,14 +143,14 @@ export const placeholderEngine: SimulationEngine = {
           const t = minuteStart();
           const big = rng.chance(BIG_CHANCE_RATE);
           const xg = Math.round(drawXg(rng, big) * 100) / 100;
-          const shooter = rng.weighted(onPitch[side], (p) => SCORER_WEIGHT[p.position] * (1 + p.seasonGoals * 0.3));
+          const shooter = rng.weighted(onPitch[side], (p) => SCORER_WEIGHT[p.position]);
           const p = name(shooter, side);
 
           if (rng.chance(xg)) {
             const assister = rng.chance(ASSIST_RATE)
               ? rng.weighted(
                   onPitch[side].filter((pl) => pl.id !== shooter?.id),
-                  (pl) => ASSIST_WEIGHT[pl.position] * (1 + pl.seasonAssists * 0.3),
+                  (pl) => ASSIST_WEIGHT[pl.position],
                 )
               : undefined;
             score[side] += 1;

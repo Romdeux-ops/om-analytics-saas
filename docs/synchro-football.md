@@ -1,10 +1,30 @@
 # Synchro football
 
-`bun run football:sync` lit football-data.org (Ligue 1) et ESPN (Europa League, Coupe de France), puis met à jour :
+`bun run football:sync` lit football-data.org, pour la Ligue 1 seulement, puis met à jour :
 
 - `football_snapshots` : calendrier et classement affichés, avec l'heure de synchro (`synced_at`) ;
 - `matches` : date, horaire provisoire, report, score. Les matchs absents et les clubs inconnus sont créés ;
-- les points des pronostics, les statistiques de l'effectif, les entraîneurs, le modèle et les actus.
+- les résultats de toute la saison de Ligue 1 (`simulation_params`, clé `ligue1-season`) : le site en tire la forme, le
+  classement au coup d'envoi et les confrontations ;
+- les points des pronostics, les entraîneurs, le modèle et les actus.
+
+football-data.org demande une mention visible, reprise mot pour mot au bas de chaque page :
+« Football data provided by the Football-Data.org API ».
+
+## Ce qui n'est plus automatique
+
+ESPN et Google News ne sont plus lus : leurs conditions ne permettent pas cet usage, ou pas avec certitude.
+
+| Donnée | Aujourd'hui |
+| :--- | :--- |
+| Europa League, Coupe de France | Données de la dernière synchro, avec sa date affichée. Un match passé sans résultat est marqué « Non suivi » et ses pronos ne rapportent pas de points. |
+| Buteurs, statistiques, schémas habituels | Absents. Les textes d'avant-match s'appuient sur les scores. |
+| Compositions, blessés, suspendus | Saisis par la rédaction sur la page du match. Sans saisie, pas de notes des joueurs. |
+| Âge et liste des joueurs de l'effectif | Tels qu'en base : la synchro n'y touche plus. |
+| Photos de presse, valeurs marchandes | Retirées du site. |
+
+Pour brancher un fournisseur : une entrée de plus dans `buildJobs` (`packages/football-sync/src/index.ts`), la compétition
+dans `isTracked` (`frontend/src/lib/match/tracking.ts`) et dans `simulable` (`packages/db/src/queries/matches.ts`).
 
 ## Règles des matchs
 
@@ -51,38 +71,12 @@ Contrôle sans toucher à une vraie base : `bun run season:check-projection`.
 
 ## Les feuilles de match et les absents
 
-Un workflow séparé (`archive-match-sheets.yml`) archive dans `match_sheets` les feuilles des matchs de Ligue 1 terminés
-depuis 24 h, sur les dix derniers jours : titulaires, banc, minutes et buts de chacun. S'il échoue, la synchro football
-n'est pas touchée. Le modèle ne lit pas cette table.
+**Aucune source n'est branchée.** La table `match_sheets` existe toujours, fermée à l'API publique, mais plus rien ne
+l'écrit ni ne la lit. Le code d'archivage, écrit pour le format d'ESPN, est dans l'historique Git (PR 45).
 
-**Il ne se lance qu'à la main**, tant que les conditions d'ESPN (plus bas) ne sont pas tranchées. Sans archive, le bloc
-« Absents de la feuille » reste masqué.
-
-- Une feuille archivée n'est ni relue ni réécrite. Si elle se contredit (un changement sans minute, par exemple), elle est
-  refusée et signalée.
-- La part de minutes et de buts absente n'est pas stockée : elle se calcule depuis les feuilles **précédentes** de
-  l'équipe, donc sans rien savoir du match lui-même. S'il en manque une seule, il n'y a pas de part, et le site masque le
-  bloc « Absents de la feuille ».
-- Un absent de la feuille n'est ni « blessé » ni « suspendu » : il peut aussi avoir quitté le club ou ne pas avoir été
-  retenu. Seuls une déclaration de la rédaction ou l'effectif d'ESPN donnent un motif, toujours avec la source et la date.
-- Minutes comptées sur 90, sans le temps additionnel. Un joueur entré après la 90e compte une minute.
-- La table n'est pas lisible par l'API publique.
-
-| Commande | Effet |
-| :--- | :--- |
-| `bun run sheets:archive` | Archive les dix derniers jours. |
-| `bun run sheets:archive --season` | Archive toute la saison en cours : une requête à ESPN par match manquant. |
-| `bun run sheets:report` | Lecture seule : couverture et parts absentes de l'OM. |
-| `bun run sheets:check` | Contrôle sans toucher à une vraie base. |
-
-### Ce que l'on sait d'ESPN (sondages du 25/12/2026)
-
-- Un match sondé dans chacune de ces saisons a sa feuille complète, avec les entrants : 2012-2013, 2016-2017, 2018-2019,
-  puis toutes de 2020-2021 à 2025-2026. Les autres matchs de ces saisons n'ont pas été vérifiés.
-- L'interface utilisée n'est pas documentée et n'offre aucune garantie.
-- Les [conditions de Disney](https://disneytermsofuse.com/english/), qui couvrent ESPN (version américaine, mise à jour le
-  24/05/2024), réservent l'usage à un cadre personnel et non commercial, et interdisent l'extraction automatisée et la
-  constitution d'une base de données. La version applicable en France reste à vérifier. L'archivage est directement concerné.
+Le staff saisit les compositions sur la page du match : un nom par ligne ou séparés par des virgules, les onze titulaires
+puis le banc. Pour l'OM, le nom de famille suffit. Le simulateur nomme les joueurs quand les deux onze sont saisis ;
+sinon, les actions sont attribuées aux clubs. Les joueurs de l'OM se notent dès que son onze est saisi.
 
 ## Déclenchement
 

@@ -1,4 +1,4 @@
-import type { SnapshotFixture, SnapshotStanding, SnapshotStandingZone } from "@om/db";
+import type { Ligue1SeasonMatch, SnapshotFixture, SnapshotStanding, SnapshotStandingZone } from "@om/db";
 import { toParisIso } from "./dates";
 import { canonicalTeamName } from "./teams";
 
@@ -129,19 +129,6 @@ export async function fetchLigue1Coaches(token: string, seasonYear: number): Pro
     token,
   );
   return new Map(teams.map((t) => [teamName(t), t.coach?.name?.trim() || null]));
-}
-
-export interface Ligue1SeasonMatch {
-  /** Identifiant football-data.org, stable d'une synchro à l'autre. */
-  id: number;
-  matchday: number;
-  /** Coup d'envoi, ISO UTC. */
-  date: string;
-  home: string;
-  away: string;
-  played: boolean;
-  homeScore?: number;
-  awayScore?: number;
 }
 
 /**

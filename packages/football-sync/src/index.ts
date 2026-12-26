@@ -15,21 +15,16 @@ import {
   type SnapshotStanding,
 } from "@om/db";
 import { buildAutoNews, type CompetitionData } from "./auto-news";
-import { europaZone, fetchEspnFixtures, fetchEspnStandings } from "./espn";
-import { fetchEspnRoster } from "./espn-roster";
 import { fetchLigue1, fetchLigue1Coaches } from "./football-data";
 import { fetchPressArticles } from "./news";
 import { PredictionLogError, refreshSimulationModel } from "./simulation-model";
 import { publishSeasonProjection } from "./season-projection";
 import { recordMatchCoaches, scorePredictions, syncClubCoaches, syncMatchesFromFixtures } from "./sync-matches";
-import { syncSquadStats } from "./sync-players";
-import { ESPN_TEAM_IDS, canonicalTeamName } from "./teams";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Fenêtre de comparaison pour écarter une info déjà publiée par une autre source. */
 const DEDUPE_WINDOW = 14 * DAY;
 const NEWS_RETENTION = 14 * DAY;
-const OM = "Marseille";
 
 interface SyncJob {
   competition: FootballCompetitionId;
@@ -43,11 +38,14 @@ const dryRun = process.argv.includes("--dry-run");
 const pressOnly = process.argv.includes("--press-only");
 const seasonYear = currentSeasonYear();
 
+/**
+ * Ligue 1 seulement. L'Europa League et la Coupe de France n'ont plus de source autorisée : leurs instantanés restent
+ * en l'état jusqu'au choix d'un fournisseur. Il suffira d'ajouter ici une entrée par compétition.
+ */
 function buildJobs(): SyncJob[] {
-  const jobs: SyncJob[] = [];
   const token = process.env.FOOTBALL_DATA_TOKEN;
 
-  jobs.push({
+  return [{
     competition: "ligue1",
     source: "football-data.org",
     allowEmpty: false,
@@ -55,30 +53,7 @@ function buildJobs(): SyncJob[] {
       token
         ? fetchLigue1(token, seasonYear)
         : Promise.reject(new Error("FOOTBALL_DATA_TOKEN absent : Ligue 1 non synchronisée.")),
-  });
-
-  jobs.push(
-    {
-      competition: "europa",
-      source: "espn",
-      allowEmpty: false,
-      run: async () => {
-        const [fixtures, standings] = await Promise.all([
-          fetchEspnFixtures("europa", seasonYear),
-          fetchEspnStandings("europa", seasonYear, europaZone),
-        ]);
-        return { fixtures, standings };
-      },
-    },
-    {
-      competition: "coupe",
-      source: "espn",
-      allowEmpty: true,
-      run: async () => ({ fixtures: await fetchEspnFixtures("coupe", seasonYear), standings: [] }),
-    },
-  );
-
-  return jobs;
+  }];
 }
 
 async function triggerRevalidation(): Promise<void> {
@@ -208,19 +183,6 @@ async function main() {
       failures++;
       console.error(`✗ ${job.competition} : matchs ou pronostics non mis à jour :`, error);
     }
-  }
-
-  // Statistiques de l'effectif : un échec laisse les chiffres connus en place.
-  try {
-    const om = ESPN_TEAM_IDS[OM];
-    const roster = await fetchEspnRoster(om.id, om.league, seasonYear);
-    const omPlayed = (competitionData.ligue1?.fixtures ?? []).filter(
-      (f) => f.played && [f.homeTeam, f.awayTeam].some((team) => canonicalTeamName(team) === OM),
-    ).length;
-    if (db) written += await syncSquadStats(db, roster, omPlayed);
-    else console.log(`✓ effectif OM : ${roster.length} joueurs, ${roster.reduce((sum, r) => sum + r.goals, 0)} buts`);
-  } catch (error) {
-    console.warn("⚠ effectif OM non mis à jour :", error);
   }
 
   // Course à l'Europe : un échec laisse la dernière projection en place, la synchro suivante réessaie.

@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/src/lib/ui/cn";
 import { shortTeamName } from "@/src/lib/ui/teams";
@@ -102,26 +101,10 @@ function AutoMatchArt({ item }: { item: NewsItem }) {
 }
 
 export function NewsCard({ item, featured = false }: { item: NewsItem; featured?: boolean }) {
-  const showPoster = featured && item.isAuto && !item.imageUrl;
+  const showPoster = featured && item.isAuto;
   return (
     <NewsLink item={item} className="group flex h-full flex-col">
       <article className="flex flex-1 flex-col">
-        {item.imageUrl && (
-          <div className="mb-4 overflow-hidden border border-ink bg-ink/10">
-            <Image
-              src={item.imageUrl}
-              alt=""
-              width={470}
-              height={247}
-              unoptimized
-              className={cn(
-                "w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]",
-                featured ? "aspect-[470/247]" : "aspect-[16/9]",
-              )}
-            />
-          </div>
-        )}
-
         <p className="label flex items-center gap-2 text-ink/60">
           <span
             className={cn(

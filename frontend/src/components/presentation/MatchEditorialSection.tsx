@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useState } from "react";
-import Image from "next/image";
 import type { MatchEditorialPreview } from "@/src/lib/data/match-preview";
 import { MatchEditorialEditorModal } from "@/src/components/presentation/MatchEditorialEditorModal";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
@@ -98,8 +97,7 @@ export const MatchEditorialSection = memo(function MatchEditorialSection({
           {!editorial.overrides.paragraphs && (
             <p className="mt-6 border-l-[6px] border-ink pl-4 text-xs leading-relaxed text-ink/70">
               <span className="label mb-1 block text-ink">D&apos;où viennent ces chiffres</span>
-              Texte généré automatiquement à partir des résultats, des buteurs et des statistiques de chaque match de la
-              saison, ainsi que des confrontations en Ligue 1 depuis 2014.
+              Texte généré automatiquement à partir des résultats de la saison et des confrontations en Ligue 1 depuis 2014.
             </p>
           )}
 
@@ -175,18 +173,6 @@ export const MatchEditorialSection = memo(function MatchEditorialSection({
                       rel="noopener noreferrer"
                       className="group flex items-start justify-between gap-3 border-b border-ink/20 py-3"
                     >
-                      {article.imageUrl && (
-                        <span className="block w-24 shrink-0 overflow-hidden border border-ink bg-ink/10">
-                          <Image
-                            src={article.imageUrl}
-                            alt=""
-                            width={192}
-                            height={128}
-                            unoptimized
-                            className="aspect-[3/2] w-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
-                          />
-                        </span>
-                      )}
                       <span className="min-w-0 flex-1">
                         <span className="label block text-ink/50">{article.source}</span>
                         <span className="editorial mt-0.5 block text-lg leading-tight decoration-accent decoration-2 underline-offset-4 group-hover:underline">

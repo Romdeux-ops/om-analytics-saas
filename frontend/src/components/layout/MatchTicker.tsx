@@ -1,6 +1,7 @@
 import { getAllOmFixtures } from "@/src/lib/data/calendar";
 import { getCompetition } from "@/src/lib/data/competitions";
 import { getStandings } from "@/src/lib/data/standings";
+import { isResultMissing } from "@/src/lib/match/tracking";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 
 const PARIS_TZ = "Europe/Paris";
@@ -18,7 +19,7 @@ function formatTickerDate(iso: string, timeTbd: boolean) {
 export async function MatchTicker() {
   const [fixtures, standings] = await Promise.all([getAllOmFixtures(), getStandings()]);
   const played = fixtures.filter((f) => f.played).slice(-3).reverse();
-  const next = fixtures.find((f) => !f.played && !f.postponed);
+  const next = fixtures.find((f) => !f.played && !f.postponed && !isResultMissing(f));
   const om = standings.find((row) => row.isOm);
 
   const items: { key: string; label: string; value: string; live?: boolean }[] = [];

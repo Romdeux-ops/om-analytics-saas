@@ -75,7 +75,5 @@ export function chooseSubstitution(
     .filter(({ options }) => options.length > 0);
   const chosen = rng.weighted(candidates, ({ out }) => OUT_WEIGHT[wanted][out.position]);
   if (!chosen) return null;
-  // Les remplaçants les plus utilisés cette saison entrent en priorité.
-  const incoming = rng.weighted(chosen.options, (p) => 1 + (p.seasonAppearances ?? 0));
-  return incoming ? { out: chosen.out, incoming } : null;
+  return { out: chosen.out, incoming: rng.pick(chosen.options) };
 }

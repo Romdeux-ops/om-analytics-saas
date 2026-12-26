@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { Modal } from "@/src/components/ui/Modal";
-import type { EditorialOverrides, MatchEditorialPreview } from "@/src/lib/data/match-preview";
-import type { KeyPlayer, Tendency } from "@/src/lib/preview/compose";
+import type { EditorialOverrides, KeyPlayer, MatchEditorialPreview } from "@/src/lib/data/match-preview";
+import type { Tendency } from "@/src/lib/preview/compose";
 import { fullTeamName, isOmTeam } from "@/src/lib/ui/teams";
 import { saveMatchEditorialAction, resetMatchEditorialAction } from "@/src/app/actions/match";
 

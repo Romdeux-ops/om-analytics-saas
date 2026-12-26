@@ -5,14 +5,13 @@ import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import { ResultMark } from "@/src/components/ui/ResultMark";
 import { isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 import { cn } from "@/src/lib/ui/cn";
-import type { TeamFormData, FormMatchItem } from "@/src/lib/data/team-form";
+import type { TeamFormData, FormMatchItem } from "@/src/lib/match/form";
 
 interface TeamFormSectionProps {
   homeForm: TeamFormData;
   awayForm: TeamFormData;
   homeTeamName: string;
   awayTeamName: string;
-  competition?: "ligue1" | "europa" | "coupe";
   /** Format court, ex. "2026/27". */
   season: string;
   /** Forme arrêtée au coup d'envoi, et non celle du jour. */
@@ -24,14 +23,11 @@ export const TeamFormSection = memo(function TeamFormSection({
   awayForm,
   homeTeamName,
   awayTeamName,
-  competition = "ligue1",
   season,
   atKickoff = false,
 }: TeamFormSectionProps) {
   const homeShort = shortTeamName(homeTeamName);
   const awayShort = shortTeamName(awayTeamName);
-  const isEuropa = competition === "europa";
-  const compLabel = isEuropa ? "Europa League" : "Ligue 1";
   const matchCount = Math.max(homeForm.matches.length, awayForm.matches.length);
 
   return (
@@ -39,22 +35,22 @@ export const TeamFormSection = memo(function TeamFormSection({
       <SectionHeading
         index="01"
         title={atKickoff ? "La forme au coup d'envoi" : "La forme du moment"}
-        subtitle={`${matchCount > 0 ? `${matchCount} match${matchCount > 1 ? "s" : ""}` : "Rencontres"} · ${compLabel} uniquement`}
-        action={<span className="bg-ink px-2 py-1 text-paper">Filtré {compLabel} {season}</span>}
+        subtitle={`${matchCount > 0 ? `${matchCount} match${matchCount > 1 ? "s" : ""}` : "Rencontres"} · Ligue 1 uniquement`}
+        action={<span className="bg-ink px-2 py-1 text-paper">Filtré Ligue 1 {season}</span>}
       />
 
       <div className="grid md:grid-cols-2">
-        <TeamFormColumn teamName={homeShort} canonical={homeTeamName} form={homeForm} isHome isEuropa={isEuropa} atKickoff={atKickoff} />
-        <TeamFormColumn teamName={awayShort} canonical={awayTeamName} form={awayForm} isHome={false} isEuropa={isEuropa} atKickoff={atKickoff} />
+        <TeamFormColumn teamName={homeShort} canonical={homeTeamName} form={homeForm} isHome atKickoff={atKickoff} />
+        <TeamFormColumn teamName={awayShort} canonical={awayTeamName} form={awayForm} isHome={false} atKickoff={atKickoff} />
       </div>
 
       {/* Un club sans match suivi (amateur en Coupe) n'a pas « 0 but » : il n'a pas de chiffres. */}
       {homeForm.matches.length > 0 && awayForm.matches.length > 0 && (
         <div className="mt-8 border-t-[6px] border-ink">
-          <p className="label border-b border-ink py-2 text-ink/60">Face-à-face statistique en {compLabel}</p>
+          <p className="label border-b border-ink py-2 text-ink/60">Face-à-face statistique en Ligue 1</p>
           <div className="grid grid-cols-2 sm:grid-cols-4">
             <StatComparisonItem
-              label={isEuropa ? "Points pris" : "Points (sur 15)"}
+              label="Points (sur 15)"
               homeVal={homeForm.points}
               awayVal={awayForm.points}
               homeLead={homeForm.points > awayForm.points}
@@ -93,20 +89,14 @@ function TeamFormColumn({
   canonical,
   form,
   isHome,
-  isEuropa = false,
   atKickoff,
 }: {
   teamName: string;
   canonical: string;
   form: TeamFormData;
   isHome: boolean;
-  isEuropa?: boolean;
   atKickoff: boolean;
 }) {
-  const maxPoints = form.matches.length * 3;
-  const pointsText = isEuropa
-    ? `${form.points} pt${form.points > 1 ? "s" : ""}${maxPoints > 0 ? ` (sur ${maxPoints})` : ""}`
-    : `${form.points}/15 points`;
 
   return (
     <div className={cn("py-2", isHome ? "md:border-r md:border-ink md:pr-8" : "mt-8 md:mt-0 md:pl-8")}>
@@ -124,17 +114,13 @@ function TeamFormColumn({
         </div>
       </div>
       <p className="label mt-2 border-b border-ink pb-2 text-ink/60">
-        {form.matches.length > 0 ? `${form.wins}V ${form.draws}N ${form.losses}D · ${pointsText}` : "Pas de données"}
+        {form.matches.length > 0 ? `${form.wins}V ${form.draws}N ${form.losses}D · ${form.points}/15 points` : "Pas de données"}
       </p>
 
       <ul>
         {form.matches.length === 0 ? (
           <li className="editorial py-6 text-lg text-ink/60">
-            {atKickoff
-              ? `Aucun match ${isEuropa ? "d'Europa League" : "de Ligue 1"} avant celui-ci.`
-              : isEuropa
-              ? "Aucun match d'Europa League enregistré pour le moment."
-              : "Aucun match de Ligue 1 cette saison."}
+            {atKickoff ? "Aucun match de Ligue 1 avant celui-ci." : "Aucun match de Ligue 1 cette saison."}
           </li>
         ) : (
           form.matches.map((m) => <MatchHistoryRow key={m.id} match={m} />)

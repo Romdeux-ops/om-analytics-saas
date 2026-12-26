@@ -1,15 +1,14 @@
 /**
- * Contrôles de la feuille de match et du onze probable, sur des données figées.
+ * Contrôles de la saisie des compositions par la rédaction, sur des données figées.
  * Usage : `bun scripts/check-lineups.ts` depuis `frontend/`.
  */
-import { parseMatchSheet, type EspnSheetSide, type SheetSide } from "@om/db/match-sheet";
-import { buildProbableLineup } from "@/src/lib/data/lineup";
+import { buildLineup, FORMATION_SLOTS } from "@/src/lib/data/lineup";
 import { applyCustomLineup } from "@/src/lib/data/match-lineups";
 import { availablePlayersOf, staffLineups, withFormation, withStaffLineup } from "@/src/lib/lineup/edit";
-import { lineupFromLastMatch, officialLineup, placeStarters } from "@/src/lib/lineup/match-sheet";
-import { absenceSourceLabel, originLabel } from "@/src/lib/lineup/origin";
+import { absenceSourceLabel } from "@/src/lib/lineup/origin";
+import { areComplete, emptyLineup, lineupFromNames, namesOf, rosterFromSquad } from "@/src/lib/lineup/typed";
 import { rateablePlayersOf } from "@/src/lib/predictions/rateable";
-import type { MatchLineups, PlayerPosition, RosterPlayer } from "@/src/lib/types/lineup";
+import type { Formation, MatchLineups, PlayerPosition, ProbableLineup } from "@/src/lib/types/lineup";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -17,123 +16,85 @@ function check(label: string, ok: boolean, detail = "") {
   console.log(`${ok ? "✓" : "✗"} ${label}${detail ? ` — ${detail}` : ""}`);
 }
 
-/** Postes des onze titulaires tels qu'ESPN les publie, relevés sur la Ligue 1 2026-2027. */
-const PLACES: Record<string, string> = {
-  "4-2-3-1": "G RB LB LM CD-R CD-L AM-R RM F AM AM-L",
-  "3-4-2-1": "G RM LM CD-L CD CD-R CM-R CM-L F CF-R CF-L",
-  "4-3-3": "G RB LB CM CD-R CD-L RM LM F RF LF",
-  "4-4-2": "G RB LB CM-R CD-R CD-L RM CM-L CF-L CF-R LM",
-  "4-1-4-1": "G RB LB DM CD-R CD-L RM CM-R F CM-L LM",
-  "3-1-4-2": "G RM LM CD CD-R CD-L CM-R SW CF-R CF-L CM-L",
-  "5-3-2": "G RB LB CD-L CD CD-R CM-R CM CF-L CF-R CM-L",
-  "3-5-2": "G RM LM CD-L CD CD-R CM-R CM-L CF-L CF-R AM",
-  "4-5-1": "G RB LB CM-R CD-R CD-L RM CM-L F AM LM",
-  "5-4-1": "G RB LB CD-L CD CD-R RM CM-R F CM-L LM",
-  "4-2-2-2": "G RB LB CM-R CD-R CD-L AM-R CM-L CF-L CF-R AM-L",
-  "3-4-3": "G RM LM CD-L CD CD-R CM-R CM-L F CF-R CF-L",
-  "4-1-2-1-2": "G RB LB DM CD-R CD-L RM AM CF-L CF-R LM",
-  "4-3-2-1": "G RB LB CM CD-R CD-L CM-L CM-R F CF-R CF-L",
+const SQUAD: [name: string, position: PlayerPosition, label: string][] = [
+  ["Jeffrey de Lange", "GK", "Gardien de but"], ["Emerson Palmieri", "DEF", "Arrière gauche"], ["Nayef Aguerd", "DEF", "Défenseur central"],
+  ["Derek Cornelius", "DEF", "Défenseur central"], ["Timothy Weah", "DEF", "Arrière droit"], ["Pierre-Emile Højbjerg", "MID", "Milieu défensif"],
+  ["Himad Abdelli", "MID", "Milieu central"], ["Angel Gomes", "MID", "Milieu offensif"], ["Amine Harit", "FWD", "Ailier droit"],
+  ["Igor Paixão", "FWD", "Ailier gauche"], ["Amine Gouiri", "FWD", "Avant-centre"], ["Neal Maupay", "FWD", "Avant-centre"],
+  ["Théo Vermot", "GK", "Gardien de but"], ["Bamo Meïté", "DEF", "Défenseur central"],
+];
+const om = rosterFromSquad(SQUAD.map(([name, position, positionLabel], i) => ({ id: `om${i}`, name, position, positionLabel, jerseyNumber: i + 1, age: 25 })));
+const omLineup = emptyLineup(om);
+const type = (text: string, lineup: ProbableLineup) => {
+  const typed = lineupFromNames(text, lineup);
+  if (!typed.ok) throw new Error(typed.error);
+  return typed;
 };
+const refusal = (text: string, lineup: ProbableLineup) => {
+  const typed = lineupFromNames(text, lineup);
+  return typed.ok ? null : typed.error;
+};
+const starterIds = (lineup: ProbableLineup) => lineup.starters.map((s) => s.player.id);
 
-/** Équipe factice : les titulaires portent l'identifiant `<préfixe><rang>`, trois remplaçants suivent. */
-function espnSide(homeAway: "home" | "away", formation: string, prefix: string, entered: number[] = []): EspnSheetSide {
-  const entry = (i: number, place: string, starter: boolean) => ({
-    starter,
-    subbedIn: entered.includes(i),
-    jersey: String(i + 1),
-    athlete: { id: `${prefix}${i}`, displayName: `Joueur ${prefix}${i}`, shortName: `J. ${prefix}${i}` },
-    position: { abbreviation: place },
-  });
-  const places = PLACES[formation].split(" ");
-  return { homeAway, formation, roster: [...places.map((p, i) => entry(i, p, true)), ...[11, 12, 13].map((i) => entry(i, "SUB", false))] };
-}
+// --- Saisie de l'OM --------------------------------------------------------------
+const OM_XI = "de lange, Emerson Palmieri, Aguerd, Cornelius, Weah, Hojbjerg, P. Abdelli, Gomes, Paixao, Gouiri, Harit";
+const typedOm = type(`${OM_XI}, Vermot, Maupay`, omLineup);
+check("noms de famille sans accents : les onze de l'effectif reconnus", typedOm.unknown.length === 0 && starterIds(typedOm.lineup).join() === "om0,om1,om2,om3,om4,om5,om6,om7,om9,om10,om8", typedOm.unknown.join());
+check("banc : ce qui suit le onzième", typedOm.lineup.substitutes.map((p) => p.id).join() === "om12,om11");
+check("numéro et poste de l'effectif conservés", typedOm.lineup.starters[9].player.jersey === 11 && typedOm.lineup.substitutes[0].position === "GK");
+check("numéro saisi : il l'emporte", type(OM_XI.replace("Weah", "22 Weah"), omLineup).lineup.starters[4].player.jersey === 22);
+check("faute de frappe : signalée", type(OM_XI.replace("Weah", "Weha"), omLineup).unknown.join() === "Weha");
+const press = "1. De Lange – 2. Emerson Palmieri, 3. Aguerd (cap.), Cornelius, Weah – Højbjerg, Abdelli, Gomes – Paixão, Gouiri, Harit";
+check("format de presse : tirets, points et parenthèses", starterIds(type(press, omLineup).lineup).join() === starterIds(typedOm.lineup).join());
+check("ressaisie du texte proposé : même composition", JSON.stringify(type(namesOf(typedOm.lineup), typedOm.lineup).lineup) === JSON.stringify(typedOm.lineup));
+check("moins de onze noms : refusé, avec le compte", refusal("Weah, Weah, Gouiri", omLineup) === "Il faut onze noms différents : 2 reconnus.");
+const absentWeah: ProbableLineup = { ...omLineup, unavailable: [{ player: om[4], reason: "injured", source: "staff" }] };
+check("absent déclaré : refusé dans la saisie", refusal(OM_XI, absentWeah)?.startsWith("Timothy Weah est déclaré absent") === true);
 
-const player = (id: string, position: PlayerPosition, extra: Partial<RosterPlayer> = {}): RosterPlayer => ({
-  id, displayName: `Joueur ${id}`, shortName: id, jersey: 99, position, positionLabel: "Poste", age: 25, nationality: "", headshotUrl: null,
-  appearances: 0, subIns: 0, starts: 0, goals: 0, assists: 0, saves: 0, isInjured: false, ...extra,
-});
+// --- Saisie d'un adversaire ------------------------------------------------------
+const brest = ["40 Coudert", ...Array.from({ length: 10 }, (_, i) => `Brestois Numéro${i}`), "Remplaçant Gardien", "Remplaçant Champ"].join("\n");
+const typedBrest = type(brest, emptyLineup());
+check("adversaire : onze placés dans l'ordre du schéma, rien à signaler", typedBrest.unknown.length === 0 && typedBrest.lineup.starters.map((s) => s.role).join() === FORMATION_SLOTS["4-3-3"].map((s) => s.role).join());
+check("adversaire : poste déduit de la place, premier remplaçant gardien", typedBrest.lineup.starters[1].player.position === "DEF" && typedBrest.lineup.substitutes.map((p) => p.position).join() === "GK,MID");
+const swapped = type(namesOf(typedBrest.lineup).replace("Brestois Numéro0", "Remplaçant Champ"), typedBrest.lineup).lineup;
+check("adversaire : le poste suit la nouvelle place, le nom retiré disparaît", swapped.starters[1].player.position === "DEF" && !namesOf(swapped).includes("Numéro0"));
+const longIds = type(brest.split("\n").map((n) => `${n} ${"x".repeat(90)}`).join("\n"), emptyLineup()).lineup;
+check("identifiants : 64 caractères au plus", starterIds(longIds).every((id) => id.length <= 64));
 
-// --- Lecture -----------------------------------------------------------------
-const rosters = [espnSide("home", "4-2-3-1", "h"), espnSide("away", "3-4-2-1", "a", [12])];
-const sheet = parseMatchSheet(rosters)!;
-check("feuille complète : 11 titulaires et 3 remplaçants", sheet.home.starters.length === 11 && sheet.home.bench.length === 3);
-check("entrés en jeu : seulement ceux que la feuille signale", sheet.away.enteredIds.join() === "a12" && sheet.home.enteredIds.length === 0);
-check("match à venir : pas de feuille", parseMatchSheet([{ homeAway: "home" }, { homeAway: "away" }]) === null && parseMatchSheet(undefined) === null);
-const partial = { ...rosters[0], roster: rosters[0].roster!.slice(1) };
-check("onze incomplet : pas de feuille", parseMatchSheet([partial, rosters[1]]) === null);
+// --- Schémas -----------------------------------------------------------------------
+const formations = Object.keys(FORMATION_SLOTS) as Formation[];
+check("proposition depuis l'effectif : chacun à son poste", buildLineup(om, "4-3-3").starters.map((s) => `${s.role} ${s.player.displayName.split(" ").at(-1)}`).join() ===
+  "GK Lange,LB Palmieri,CB Aguerd,CB Cornelius,RB Weah,CM Abdelli,CDM Højbjerg,CM Gomes,LW Paixão,ST Gouiri,RW Harit", buildLineup(om, "4-3-3").starters.map((s) => `${s.role} ${s.player.displayName}`).join());
+check("changer de schéma garde les onze saisis et le banc", formations.every((f) => {
+  const next = withFormation(typedBrest.lineup, f);
+  return next.formation === f && starterIds(next).sort().join() === starterIds(typedBrest.lineup).sort().join() && next.starters[0].player.position === "GK" &&
+    JSON.stringify(next.substitutes) === JSON.stringify(typedBrest.lineup.substitutes);
+}));
+const wide = withFormation(typedOm.lineup, "3-5-2");
+check("changer de schéma garde le côté", wide.starters.find((s) => s.role === "LWB")?.player.id === "om1" && wide.starters.find((s) => s.role === "RWB")?.player.id === "om4");
+// Bug d'origine : changer de schéma remettait l'absent déclaré dans le onze.
+const reshaped = withFormation({ ...typedOm.lineup, unavailable: absentWeah.unavailable }, "4-4-2");
+check("nouveau schéma : onze joueurs, sans l'absent déclaré", reshaped.starters.length === 11 && !starterIds(reshaped).includes("om4") && !reshaped.substitutes.some((p) => p.id === "om4"));
+check("nouveau schéma : l'absent reste déclaré, et connu du club", reshaped.unavailable?.length === 1 && !!reshaped.allSquadPlayers?.some((p) => p.id === "om4"));
+check("choix d'un titulaire : l'absent n'est pas proposé", !availablePlayersOf(absentWeah).some((p) => p.id === "om4") && availablePlayersOf(omLineup).some((p) => p.id === "om4"));
 
-// --- Placement ---------------------------------------------------------------
-const place = (formation: string) => placeStarters(parseMatchSheet([espnSide("home", formation, "h"), rosters[1]])!.home);
-for (const formation of Object.keys(PLACES)) {
-  const placed = place(formation);
-  const rows = [...new Set(placed.map((p) => p.y))].sort((a, b) => a - b).slice(1);
-  const drawn = rows.map((y) => placed.filter((p) => p.y === y).length).join("-");
-  const spots = new Set(placed.map((p) => `${p.x}/${p.y}`));
-  // La gauche du joueur est à gauche du terrain, ligne par ligne.
-  const sided = placed.every((p) => !/^L|-L$/.test(p.player.place) || p.x < 50) && placed.every((p) => !/^R|-R$/.test(p.player.place) || p.x > 50);
-  const backs = placed.filter((p) => p.position === "DEF").every((p) => /^(CD|LB|RB)/.test(p.player.place));
-  check(`${formation} : lignes, côtés et défense respectés`, drawn === formation && spots.size === 11 && sided && backs, `${drawn} · ${placed.map((p) => p.role).join(" ")}`);
-}
-const unknown = placeStarters({ formation: "9-9", starters: sheet.home.starters });
-check("schéma illisible : onze joueurs placés quand même", new Set(unknown.map((p) => `${p.x}/${p.y}`)).size === 11);
+// --- Enregistrement ----------------------------------------------------------------
+const blank: MatchLineups = { home: emptyLineup(), away: omLineup, homeTeam: "Brest", awayTeam: "Marseille" };
+check("rien de saisi : aucun onze affirmé", applyCustomLineup(blank, null).away.starters.length === 0 && Object.keys(staffLineups(blank)).length === 0);
+// Bug d'origine : corriger une équipe signait aussi l'autre du staff.
+const saved = staffLineups(withStaffLineup(blank, "away", typedOm.lineup));
+check("enregistrement : seulement l'équipe saisie", saved.away?.starters.length === 11 && !("home" in saved));
+check("schéma choisi sans aucun nom : rien à enregistrer", Object.keys(staffLineups(withStaffLineup(blank, "home", withFormation(emptyLineup(), "4-4-2")))).length === 0);
+const reread = applyCustomLineup(blank, JSON.parse(JSON.stringify(saved)));
+check("relecture : l'OM saisi, l'adversaire vide, simulateur sans noms", reread.away.origin === "staff" && reread.home.starters.length === 0 && !areComplete(reread));
+check("les deux équipes saisies : le simulateur a ses noms", areComplete(applyCustomLineup(blank, { ...saved, home: typedBrest.lineup })));
 
-// --- Onze probable -----------------------------------------------------------
-const POSITIONS: PlayerPosition[] = ["GK", "DEF", "DEF", "MID", "DEF", "DEF", "FWD", "MID", "FWD", "MID", "FWD", "GK", "DEF", "MID"];
-const squad = POSITIONS.map((position, i) => player(`h${i}`, position, { starts: 14 - i }));
-const ids = (side: SheetSide, roster: RosterPlayer[]) => lineupFromLastMatch(side, roster).starters.map((s) => s.player.id);
-const lastXi = sheet.home.starters.map((p) => p.id).sort().join();
-check("effectif au complet : le dernier onze, tel quel", ids(sheet.home, squad).sort().join() === lastXi);
-check("effectif inconnu : le dernier onze, tel quel", ids(sheet.home, []).sort().join() === lastXi);
-
-const keeperNumber = (lineup: MatchLineups["home"]) => lineup.starters[0].player.jersey;
-check("numéros : celui de la feuille en officiel, celui du club en probable", keeperNumber(officialLineup(sheet.home, squad)) === 1 && keeperNumber(lineupFromLastMatch(sheet.home, squad)) === 99);
-
-const injured = squad.map((p) => (p.id === "h1" ? { ...p, isInjured: true } : p));
-const without = lineupFromLastMatch(sheet.home, injured);
-check("blessé : remplacé à son poste par un joueur de sa ligne", without.starters.find((s) => s.role === "RB")?.player.id === "h12");
-check("blessé : listé absent, ni titulaire ni remplaçant", without.unavailable?.[0]?.player.id === "h1" && !without.substitutes.some((p) => p.id === "h1" || p.id === "h12"));
-check("joueur parti : remplacé aussi", !ids(sheet.home, squad.filter((p) => p.id !== "h1")).includes("h1"));
-
-// Bug d'origine : un ailier droit, plus utilisé, prenait l'aile gauche au titulaire du poste.
-const KNOWN = ["Amine Harit", "Igor Paixão"].map((displayName, i) => player(displayName, "FWD", { displayName, starts: 12 - i }));
-const wings = buildProbableLineup([...squad.filter((p) => p.position !== "FWD"), ...KNOWN], "4-3-3").starters;
-check("repli : Paixão à gauche, Harit à droite", wings.find((s) => s.role === "LW")?.player.id === "Igor Paixão" && wings.find((s) => s.role === "RW")?.player.id === "Amine Harit");
-
-// --- Source et date des absents ------------------------------------------------
-check("blessé signalé par ESPN : source et date du relevé", without.unavailable?.[0]?.source === "espn" && !!without.unavailable[0].asOf);
+// --- Notes et absents ----------------------------------------------------------------
+const rated = rateablePlayersOf(typedOm.lineup);
+check("notes : les onze titulaires puis le banc, par identifiant d'effectif", rated.length === 13 && rated.filter((p) => p.starter).length === 11 && rated[0].key === "om0");
+check("notes : rien sans composition", rateablePlayersOf(null).length === 0 && rateablePlayersOf(omLineup).length === 0);
 check("déclaré par le staff : daté à l'heure de Paris", absenceSourceLabel({ source: "staff", asOf: "2026-12-29T23:30:00Z" }) === "Déclaré par la rédaction le 30 décembre 2026");
 check("ancienne saisie : ni source ni date inventées", absenceSourceLabel({}) === "Source et date non enregistrées");
-
-// --- Notes -------------------------------------------------------------------
-const official = officialLineup(sheet.away, []);
-const rated = rateablePlayersOf(official);
-check("notes : 11 titulaires et le seul entrant", rated.length === 12 && rated.at(-1)?.key === "a12" && !rated.at(-1)?.starter);
-check("notes : rien sans composition", rateablePlayersOf(null).length === 0);
-
-// --- Priorité des sources ----------------------------------------------------
-const lineups = (home: MatchLineups["home"]): MatchLineups => ({ home, away: official, homeTeam: "H", awayTeam: "A" });
-const probable = lineupFromLastMatch(sheet.home, squad);
-const edited = { ...probable, formation: "4-4-2", unavailable: [{ player: squad[13], reason: "suspended" as const }] };
-const beforeSheet = applyCustomLineup(lineups(probable), { home: edited }).home;
-const afterSheet = applyCustomLineup(lineups(officialLineup(sheet.home, squad)), { home: edited }).home;
-check("avant la feuille : la correction du staff l'emporte", beforeSheet.origin === "staff" && beforeSheet.formation === "4-4-2");
-check("feuille publiée : elle l'emporte, les absents déclarés restent", afterSheet.origin === "official" && afterSheet.formation === "4-2-3-1" && afterSheet.unavailable?.length === 1);
-check("étiquettes", originLabel("official").startsWith("Officiel") && ["staff", "last-match", "squad", undefined].every((o) => originLabel(o as never).startsWith("Probable")));
-
-// --- Corrections du staff ------------------------------------------------------
-const absent = probable.starters.find((s) => s.role === "RB")!.player;
-const declared = { ...probable, unavailable: [{ player: absent, reason: "injured" as const, source: "staff" as const }] };
-const reshaped = withFormation(declared, "4-3-3");
-const listed = [...reshaped.starters.map((s) => s.player.id), ...reshaped.substitutes.map((p) => p.id)];
-// Bug d'origine : changer de schéma remettait l'absent déclaré dans le onze.
-check("nouveau schéma : onze joueurs, sans l'absent déclaré", reshaped.starters.length === 11 && !listed.includes(absent.id));
-check("nouveau schéma : l'absent reste déclaré, et connu du club", reshaped.unavailable?.length === 1 && !!reshaped.allSquadPlayers?.some((p) => p.id === absent.id));
-check("choix d'un titulaire : l'absent n'est pas proposé", !availablePlayersOf(declared).some((p) => p.id === absent.id) && availablePlayersOf(probable).some((p) => p.id === absent.id));
-// Bug d'origine : corriger une équipe signait aussi l'autre du staff, et ouvrait ses notes sur un onze probable.
-const untouched: MatchLineups = { home: probable, away: lineupFromLastMatch(sheet.away, []), homeTeam: "H", awayTeam: "A" };
-const saved = staffLineups(withStaffLineup(untouched, "home", reshaped));
-check("enregistrement : seulement l'équipe corrigée", saved.home?.formation === "4-3-3" && !("away" in saved));
-check("relecture : l'autre équipe garde sa source", applyCustomLineup(untouched, saved).home.origin === "staff" && applyCustomLineup(untouched, saved).away.origin === "last-match");
 
 console.log(failures === 0 ? "\nTous les contrôles passent." : `\n${failures} contrôle(s) en échec.`);
 process.exit(failures === 0 ? 0 : 1);

@@ -1,7 +1,6 @@
 name: Audit des données
 
-# Contrôle quotidien : compare la base, les instantanés synchronisés et ESPN (calendrier et classement de
-# Ligue 1, effectif de l'OM). Lecture seule : rien n'est écrit en base.
+# Contrôle quotidien : compare la base et les instantanés synchronisés. Lecture seule : rien n'est écrit en base.
 # En cas d'écart, le rapport est ajouté en commentaire à l'issue ouverte du même titre, ou en ouvre une.
 # Une source qui ne répond pas fait échouer le workflow (notification GitHub) ; les écarts trouvés par les
 # comparaisons qui ont pu se faire sont tout de même publiés.
@@ -32,7 +31,7 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - name: Comparer base, instantanés et ESPN
+      - name: Comparer base et instantanés
         id: audit
         working-directory: packages/football-sync
         run: bun run data:audit --out "$RUNNER_TEMP/data-audit.md"

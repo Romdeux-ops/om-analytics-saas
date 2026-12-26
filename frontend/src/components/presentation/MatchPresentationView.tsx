@@ -5,9 +5,9 @@ import Link from "next/link";
 import { currentSeasonYear, formatSeason } from "@om/db/season";
 import type { MatchPresentationData } from "@/src/lib/data/match-presentation";
 import type { MatchLineups } from "@/src/lib/types/lineup";
-import { areOfficial } from "@/src/lib/lineup/origin";
+import { hasContent } from "@/src/lib/lineup/edit";
+import { areComplete } from "@/src/lib/lineup/typed";
 import { MatchHeroBanner } from "@/src/components/presentation/MatchHeroBanner";
-import { MatchStatsSection } from "@/src/components/presentation/MatchStatsSection";
 import { TeamFormSection } from "@/src/components/presentation/TeamFormSection";
 import { StandingsComparisonSection } from "@/src/components/presentation/StandingsComparisonSection";
 import { MatchEditorialSection } from "@/src/components/presentation/MatchEditorialSection";
@@ -36,10 +36,10 @@ interface MatchPresentationViewProps {
 /** La fiche d'un match : l'affiche avant, ce qu'on sait pendant, l'édition d'après-match ensuite. */
 export function MatchPresentationView({ data, community, initialTab = "presentation" }: MatchPresentationViewProps) {
   const { isAdmin } = useAuth();
-  const { phase, match, report } = data;
+  const { phase, match } = data;
 
   // État local réactif pour les compositions
-  const [lineups, setLineups] = useState<MatchLineups | null>(data.lineups);
+  const [lineups, setLineups] = useState<MatchLineups>(data.lineups);
 
   const notesAvailable = community !== undefined && community.ratings.window !== "upcoming";
   const [activeTab, setActiveTab] = useState<MatchViewTab>(() => {
@@ -74,26 +74,22 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
     </section>
   );
 
-  // La correction du staff reste possible après coup : sans feuille officielle, c'est elle qui ouvre les notes.
-  const hasPlayedLineups = areOfficial(lineups) || lineups?.home.origin === "staff" || lineups?.away.origin === "staff";
+  // Sans source pour les feuilles de match, seule la saisie du staff remplit cette rubrique, et ouvre les notes.
+  const hasLineups = hasContent(lineups.home) || hasContent(lineups.away);
   const lineupsSection =
-    phase === "after" && !hasPlayedLineups && !isAdmin ? (
-      <p className="editorial text-lg text-ink/60">La source n&apos;a pas publié la feuille de ce match.</p>
-    ) : (
-      (lineups || data.competition !== "coupe") && (
-        <ProbableLineupsSection
-          lineups={lineups}
-          sheetAbsences={data.sheetAbsences}
-          matchDate={match.date}
-          homeTeamName={match.home_team_name}
-          awayTeamName={match.away_team_name}
-          matchId={match.id}
-          isAdmin={isAdmin}
-          index={phase === "before" ? "05" : undefined}
-          onLineupsChange={(upd) => setLineups(upd)}
-        />
-      )
-    );
+    hasLineups || isAdmin ? (
+      <ProbableLineupsSection
+        lineups={lineups}
+        homeTeamName={match.home_team_name}
+        awayTeamName={match.away_team_name}
+        matchId={match.id}
+        isAdmin={isAdmin}
+        index={phase === "before" ? "05" : undefined}
+        onLineupsChange={(upd) => setLineups(upd)}
+      />
+    ) : phase === "after" ? (
+      <p className="editorial text-lg text-ink/60">La composition de ce match n&apos;a pas été saisie.</p>
+    ) : null;
 
   const preview = <PreMatchSections data={data} season={season} isAdmin={isAdmin} />;
 
@@ -171,7 +167,6 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
 
           {phase === "after" && (
             <>
-              {report && <MatchStatsSection stats={report.stats} />}
               {community && <RatingsVerdict data={community.ratings} onOpenRatings={() => openTab("notes")} />}
               {predictions}
               {community?.wrapUp && (
@@ -200,8 +195,8 @@ export function MatchPresentationView({ data, community, initialTab = "presentat
             </button>
           </div>
 
-          {/* Simulation live locale (avec les compositions personnalisées) */}
-          <LiveSimulationView data={data} lineups={lineups} />
+          {/* Simulation live locale, avec les noms des joueurs quand les deux onze sont saisis */}
+          <LiveSimulationView data={data} lineups={areComplete(lineups) ? lineups : null} />
         </div>
       )}
     </div>
@@ -215,37 +210,38 @@ function PreMatchSections({ data, season, isAdmin }: { data: MatchPresentationDa
   const atKickoff = phase !== "before";
   return (
     <>
-      {atKickoff && !data.hasStatsAtKickoff ? (
-        <p className="editorial text-lg text-ink/60">
-          Les résultats de la saison sont momentanément illisibles : classement et forme au coup d&apos;envoi ne peuvent
-          pas être recalculés.
-        </p>
+      {data.hasSeasonResults ? (
+        <TeamFormSection
+          {...teams}
+          homeForm={data.homeForm}
+          awayForm={data.awayForm}
+          season={season}
+          atKickoff={atKickoff}
+        />
       ) : (
-        <>
-          <TeamFormSection
-            {...teams}
-            homeForm={data.homeForm}
-            awayForm={data.awayForm}
-            competition={competition}
-            season={season}
-            atKickoff={atKickoff}
-          />
-          <StandingsComparisonSection
-            {...teams}
-            homeStanding={data.homeStanding}
-            awayStanding={data.awayStanding}
-            competition={competition}
-            atKickoff={atKickoff}
-          />
-        </>
+        <p className="editorial text-lg text-ink/60">
+          {data.isTracked || competition === "coupe"
+            ? "Les résultats de la saison ne sont pas disponibles pour l'instant : la forme des équipes ne peut pas être calculée."
+            : "Les résultats de cette compétition ne sont plus mis à jour automatiquement : la forme des équipes n'est pas affichée."}
+        </p>
+      )}
+      {(!atKickoff || data.hasSeasonResults) && (
+        <StandingsComparisonSection
+          {...teams}
+          homeStanding={data.homeStanding}
+          awayStanding={data.awayStanding}
+          competition={competition}
+          atKickoff={atKickoff}
+          frozenAt={data.standingsFrozenAt}
+        />
       )}
 
       {/* Avant-match calculé sur les données de la saison (textes modifiables si admin) */}
       <MatchEditorialSection
         {...teams}
         editorial={data.editorialPreview}
-        homeCoach={data.homeCoach.name}
-        awayCoach={data.awayCoach.name}
+        homeCoach={data.homeCoach}
+        awayCoach={data.awayCoach}
         matchId={match.id}
         isAdmin={isAdmin}
       />

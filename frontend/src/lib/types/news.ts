@@ -6,7 +6,6 @@ export interface NewsItem {
   excerpt?: string;
   category: NewsCategory;
   publishedAt: string;
-  imageUrl?: string;
   /** Lien vers l'article de presse, ou page interne pour les actus générées */
   url: string;
   source: string;

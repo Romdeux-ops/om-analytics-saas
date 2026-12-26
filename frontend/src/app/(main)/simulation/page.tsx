@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = pageMetadata({
   title: "Prochain match",
-  description: "Avant-match de l'OM : forme, classement, compositions probables et simulation.",
+  description: "Avant-match de l'OM : forme, classement et simulation.",
   path: "/simulation",
 });
 

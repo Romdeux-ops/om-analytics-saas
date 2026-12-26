@@ -1,14 +1,7 @@
 /** Mise en texte de l'avant-match à partir des chiffres. Aucune phrase n'avance un fait absent des données. */
 import { capitalize, clubForms, clubLabel, decimal, joinList, longDate, ordinal, plural } from "./names";
-import { pickKeys, restSentence, samePlayer, scoreKeys, type HeadToHeadMatch, type MatchContext, type MatchKey, type TeamContext } from "./insights";
+import { pickKeys, scoreKeys, type HeadToHeadMatch, type MatchContext, type MatchKey, type TeamContext } from "./insights";
 import { rankOn, streak, type MetricRank, type TeamProfile } from "./season-stats";
-import { fullTeamName } from "@/src/lib/ui/teams";
-
-export interface KeyPlayer {
-  name: string;
-  team: string;
-  description: string;
-}
 
 export interface Tendency {
   homeWinPct: number;
@@ -22,25 +15,14 @@ export interface ComposedPreview {
   subheadline: string;
   paragraphs: string[];
   tacticalKeys: MatchKey[];
-  /** Un joueur par équipe, celui de l'OM en premier. */
-  keyPlayer: KeyPlayer | null;
-  opponentKeyPlayer: KeyPlayer | null;
   tendency: Tendency | null;
-}
-
-export interface SquadPlayer {
-  name: string;
-  assists: number;
 }
 
 export interface TeamSheet extends TeamContext {
   coach: string | null;
-  formation: string | null;
   standing: { rank: number; points: number } | null;
-  /** Effectif actuel ; vide si la source est indisponible. */
-  squad: SquadPlayer[];
-  /** Buts du joueur dans l'autre compétition suivie, par nom. */
-  otherGoals?: { competition: string; scorers: { name: string; goals: number }[] };
+  /** Absents déclarés par la rédaction. */
+  absents: string[];
 }
 
 export interface ComposeInput extends MatchContext {
@@ -131,7 +113,7 @@ function formSentence(p: TeamProfile): string | null {
   return `${capitalize(clubForms(p.team).name)} sort de ${last.length} matchs avec ${joinList(parts)} (${plural(gf, "but marqué", "buts marqués")}, ${ga} ${ga >= 2 ? "encaissés" : "encaissé"})`;
 }
 
-function stakes(input: ComposeInput, withRest: boolean): string {
+function stakes(input: ComposeInput): string {
   const { home, away, eventLabel } = input;
   const H = clubForms(home.profile.team);
   const A = clubForms(away.profile.team);
@@ -155,25 +137,20 @@ function stakes(input: ComposeInput, withRest: boolean): string {
     const sentence = formSentence(t.profile);
     if (sentence) out.push(`${sentence}.`);
   }
-  if (withRest) out.push(...[home, away].flatMap((t) => restSentence(t) ?? []));
   return out.join(" ");
 }
 
 interface Trait {
   rank: MetricRank | null;
-  text: (value: number, rank: string) => string;
+  text: (rank: string) => string;
 }
 
 function traitsOf(league: TeamProfile[], p: TeamProfile): Trait[] {
   const on = (metric: (x: TeamProfile) => number | null | undefined, best: "high" | "low" = "high") => rankOn(league, p.team, metric, best);
   return [
-    { rank: on((x) => x.overall.goalsFor / x.overall.played), text: (_v, r) => `${plural(p.overall.goalsFor, "but marqué", "buts marqués")} en ${plural(p.overall.played, "match", "matchs")} (${r})` },
-    { rank: on((x) => x.overall.goalsAgainst / x.overall.played, "low"), text: (_v, r) => `${plural(p.overall.goalsAgainst, "but encaissé", "buts encaissés")} (${r})` },
-    { rank: on((x) => x.averages?.shots), text: (v, r) => `${decimal(v)} tirs tentés par match (${r})` },
-    { rank: on((x) => x.averages?.shotsAgainst, "low"), text: (v, r) => `${decimal(v)} tirs concédés par match (${r})` },
-    { rank: on((x) => x.averages?.conversion), text: (v, r) => `${decimal(v, 0)} % de tirs cadrés convertis (${r})` },
-    { rank: on((x) => x.cleanSheets / x.overall.played), text: (_v, r) => `${p.cleanSheets === 0 ? "aucun match" : plural(p.cleanSheets, "match", "matchs")} sans encaisser (${r})` },
-    { rank: on((x) => x.averages?.possession), text: (v, r) => `${decimal(v, 0)} % de possession (${r})` },
+    { rank: on((x) => x.overall.goalsFor / x.overall.played), text: (r) => `${plural(p.overall.goalsFor, "but marqué", "buts marqués")} en ${plural(p.overall.played, "match", "matchs")} (${r})` },
+    { rank: on((x) => x.overall.goalsAgainst / x.overall.played, "low"), text: (r) => `${plural(p.overall.goalsAgainst, "but encaissé", "buts encaissés")} (${r})` },
+    { rank: on((x) => x.cleanSheets / x.overall.played), text: (r) => `${p.cleanSheets === 0 ? "aucun match" : plural(p.cleanSheets, "match", "matchs")} sans encaisser (${r})` },
   ];
 }
 
@@ -183,7 +160,7 @@ function strengths(input: ComposeInput): string | null {
     const traits = traitsOf(input.league, profile)
       .filter((t): t is Trait & { rank: MetricRank } => t.rank !== null)
       .sort((a, b) => b.rank.edge - a.rank.edge);
-    const say = (t: Trait & { rank: MetricRank }) => t.text(t.rank.value, `${ordinal(t.rank.rank)} sur ${t.rank.size}`);
+    const say = (t: Trait & { rank: MetricRank }) => t.text(`${ordinal(t.rank.rank)} sur ${t.rank.size}`);
     const good = traits.filter((t) => t.rank.edge > 0.25).slice(0, 2);
     const bad = traits.filter((t) => t.rank.edge < -0.25).slice(-1);
     const de = clubForms(profile.team).de;
@@ -215,43 +192,12 @@ function history(meetings: readonly HeadToHeadMatch[], home: string, away: strin
 
 function squads({ home, away }: ComposeInput): string | null {
   const out: string[] = [];
-  const bench = (t: TeamSheet) =>
-    t.coach ? `${t.coach}${t.formation ? `, dont l'équipe débute le plus souvent en ${t.formation},` : ""}` : null;
-  const hb = bench(home);
-  const ab = bench(away);
-  if (hb && ab) out.push(`Sur les bancs, ${hb} affronte ${ab.replace(/,$/, "")}.`);
+  if (home.coach && away.coach) out.push(`Sur les bancs, ${home.coach} affronte ${away.coach}.`);
   for (const t of [home, away]) {
     if (t.absents.length === 0) continue;
-    out.push(`Absents côté ${clubLabel(t.profile.team)} : ${joinList(t.absents.slice(0, 6).map((a) => a.name))}.`);
+    out.push(`Absents côté ${clubLabel(t.profile.team)} : ${joinList(t.absents.slice(0, 6))}.`);
   }
   return out.length > 0 ? out.join(" ") : null;
-}
-
-// ---------------------------------------------------------------------------
-// Joueurs à suivre
-// ---------------------------------------------------------------------------
-
-function keyPlayerOf(sheet: TeamSheet, competitionLabel: string): KeyPlayer | null {
-  const { profile, absents, squad } = sheet;
-  const inSquad = (name: string) => squad.length === 0 || squad.some((p) => samePlayer(p.name, name));
-  const candidates = profile.scorers
-    .filter((s) => inSquad(s.name) && !absents.some((a) => samePlayer(a.name, s.name)))
-    .map((s) => ({ ...s, weight: s.goals + s.recentGoals * 1.5 }))
-    .sort((a, b) => b.weight - a.weight);
-  const best = candidates[0];
-  if (!best) return null;
-
-  const club = clubForms(profile.team);
-  const details: string[] = [];
-  const penalties = best.penalties > 0 ? ` (dont ${plural(best.penalties, "penalty", "penaltys")})` : "";
-  const isTop = profile.scorers[0].name === best.name && (profile.scorers[1]?.goals ?? 0) < best.goals;
-  details.push(`${plural(best.goals, "but")}${penalties} en ${competitionLabel} cette saison${isTop ? `, meilleur buteur ${club.de}` : ""}.`);
-  if (best.recentMatches >= 2) details.push(`Buteur lors de ${best.recentMatches} des ${Math.min(5, profile.overall.played)} derniers matchs.`);
-  const other = sheet.otherGoals?.scorers.find((s) => samePlayer(s.name, best.name));
-  if (other) details.push(`À ajouter : ${plural(other.goals, "but")} en ${sheet.otherGoals!.competition}.`);
-  const assists = squad.find((p) => samePlayer(p.name, best.name))?.assists ?? 0;
-  if (assists >= 2) details.push(`${assists} passes décisives.`);
-  return { name: best.name, team: fullTeamName(profile.team), description: details.join(" ") };
 }
 
 // ---------------------------------------------------------------------------
@@ -282,48 +228,18 @@ function tendencyOf({ model, home, away }: ComposeInput): Tendency | null {
 // ---------------------------------------------------------------------------
 
 export function composePreview(input: ComposeInput): ComposedPreview {
-  const { home, away, competitionLabel } = input;
-  const om = home.profile.team === OM ? home : away.profile.team === OM ? away : home;
-  const opponent = om === home ? away : home;
+  const { home, away } = input;
   const keys = pickKeys(scoreKeys(input));
   return {
     headline: headlineOf(input),
     subheadline: subheadlineOf(input),
     paragraphs: [
-      stakes(input, !keys.some((k) => k.theme === "repos")),
+      stakes(input),
       strengths(input),
       history(input.headToHead, home.profile.team, away.profile.team),
       squads(input),
     ].filter((p): p is string => p !== null),
     tacticalKeys: keys.map(({ title, description }) => ({ title, description })),
-    keyPlayer: keyPlayerOf(om, competitionLabel),
-    opponentKeyPlayer: keyPlayerOf(opponent, competitionLabel),
     tendency: tendencyOf(input),
-  };
-}
-
-/** Trois chiffres situés dans le championnat, pour la présentation des deux bancs. */
-export interface TeamStyle {
-  label: string;
-  figures: { label: string; value: string; rank: string | null }[];
-}
-
-export function styleOf(league: TeamProfile[], team: string): TeamStyle | null {
-  const p = league.find((x) => x.team === team);
-  if (!p || !p.averages || p.overall.played < 2) return null;
-  const { possession } = p.averages;
-  const figure = (label: string, metric: (x: TeamProfile) => number | null | undefined, unit = "", best: "high" | "low" = "high", digits = 1) => {
-    const value = metric(p);
-    const rank = rankOn(league, team, metric, best);
-    return { label, value: value == null ? "—" : `${decimal(value, digits)}${unit}`, rank: rank ? `${ordinal(rank.rank)} sur ${rank.size}` : null };
-  };
-  return {
-    label: possession >= 54 ? "Équipe de possession" : possession <= 46 ? "Laisse le ballon à l'adversaire" : "Possession partagée",
-    figures: [
-      figure("Possession", (x) => x.averages?.possession, " %", "high", 0),
-      figure("Tirs par match", (x) => x.averages?.shots),
-      figure("Buts marqués par match", (x) => x.overall.goalsFor / x.overall.played),
-      figure("Buts encaissés par match", (x) => x.overall.goalsAgainst / x.overall.played, "", "low"),
-    ],
   };
 }

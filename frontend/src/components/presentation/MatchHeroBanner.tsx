@@ -8,8 +8,9 @@ import { formatKickoffLong, joinLabels } from "@/src/lib/ui/fixture";
 import { simulationLock } from "@/src/components/presentation/simulation-lock";
 import { cn } from "@/src/lib/ui/cn";
 import type { MatchPresentationData } from "@/src/lib/data/match-presentation";
-import type { FormResultType } from "@/src/lib/data/team-form";
-import { resultFor, type MatchReport, type ScorerLine } from "@/src/lib/match/report";
+import type { FormResultType } from "@/src/lib/match/form";
+import type { Scoreline } from "@om/db/prediction-points";
+import { resultFor } from "@/src/lib/match/result";
 
 interface MatchHeroBannerProps {
   data: MatchPresentationData;
@@ -18,7 +19,7 @@ interface MatchHeroBannerProps {
 
 /** En-tête du match : l'affiche avant et pendant, le score en titre après. */
 export const MatchHeroBanner = memo(function MatchHeroBanner({ data, onLaunchSimulation }: MatchHeroBannerProps) {
-  const { match, stadium, competitionLabel, stage, report } = data;
+  const { match, stadium, competitionLabel, stage, score } = data;
 
   return (
     <section className="border-y-[6px] border-ink">
@@ -34,13 +35,13 @@ export const MatchHeroBanner = memo(function MatchHeroBanner({ data, onLaunchSim
         </p>
       </div>
 
-      {report ? <FinalScore data={data} report={report} /> : <Poster data={data} />}
+      {score ? <FinalScore data={data} score={score} /> : <Poster data={data} />}
 
       <div className="flex flex-col items-start justify-between gap-3 border-t border-ink py-4 sm:flex-row sm:items-center">
-        {report ? (
-          <FinalFooter data={data} report={report} />
+        {score ? (
+          <FinalFooter data={data} score={score} />
         ) : data.phase === "during" ? (
-          <DuringFooter resultPending={data.resultPending} />
+          <DuringFooter resultPending={data.resultPending} isTracked={data.isTracked} />
         ) : (
           <>
             <p className="label text-ink/60">Avant-match</p>
@@ -65,14 +66,16 @@ export const MatchHeroBanner = memo(function MatchHeroBanner({ data, onLaunchSim
 });
 
 /** Le site ne suit pas le score en direct : on le dit, plutôt que d'afficher un 0-0. */
-function DuringFooter({ resultPending }: { resultPending: boolean }) {
+function DuringFooter({ resultPending, isTracked }: { resultPending: boolean; isTracked: boolean }) {
   return (
     <>
       <p className={cn("label px-2 py-1", resultPending ? "border border-dashed border-ink" : "bg-live text-on-accent")}>
-        {resultPending ? "Résultat en attente" : "Match commencé"}
+        {!resultPending ? "Match commencé" : isTracked ? "Résultat en attente" : "Résultat non suivi"}
       </p>
       <p className="editorial text-lg leading-snug text-ink/70">
-        {resultPending
+        {!isTracked
+          ? "Les résultats de cette compétition ne sont plus mis à jour automatiquement ici."
+          : resultPending
           ? "Le match devrait être terminé. Le score s'affichera dès que la source l'aura publié."
           : "Pas de score en direct ici : le résultat s'affichera après le coup de sifflet final."}
       </p>
@@ -82,21 +85,15 @@ function DuringFooter({ resultPending }: { resultPending: boolean }) {
 
 const RESULT_LABELS = { V: "Victoire de l'OM", N: "Match nul", D: "Défaite de l'OM" } as const;
 
-function FinalFooter({ data, report }: { data: MatchPresentationData; report: MatchReport }) {
-  const result = resultFor(report, isOmTeam(data.match.home_team_name) ? "home" : "away");
+function FinalFooter({ data, score }: { data: MatchPresentationData; score: Scoreline }) {
+  const result = resultFor(score, isOmTeam(data.match.home_team_name) ? "home" : "away");
   return (
     <>
       <p className="label flex items-center gap-2">
         <ResultMark result={result} size="sm" />
         {RESULT_LABELS[result]}
       </p>
-      <p className="label text-ink/60">
-        {joinLabels(
-          "Score final",
-          report.extraTime && "après prolongation",
-          report.shootout && `tirs au but ${report.shootout.home}–${report.shootout.away}`,
-        )}
-      </p>
+      <p className="label text-ink/60">Score final</p>
     </>
   );
 }
@@ -105,25 +102,17 @@ function FinalFooter({ data, report }: { data: MatchPresentationData; report: Ma
 // Après : le score en titre
 // ---------------------------------------------------------------------------
 
-function FinalScore({ data, report }: { data: MatchPresentationData; report: MatchReport }) {
+function FinalScore({ data, score }: { data: MatchPresentationData; score: Scoreline }) {
   const { home_team_name: home, away_team_name: away } = data.match;
-  const total = report.score.home + report.score.away;
   return (
     <>
       <h2 className="sr-only">
-        {fullTeamName(home)} {report.score.home}, {fullTeamName(away)} {report.score.away}
+        {fullTeamName(home)} {score.home}, {fullTeamName(away)} {score.away}
       </h2>
       <div className="grid md:grid-cols-2">
-        <ScoreHalf name={home} goals={report.score.home} scorers={report.scorers.home} align="left" />
-        <ScoreHalf name={away} goals={report.score.away} scorers={report.scorers.away} align="right" />
+        <ScoreHalf name={home} goals={score.home} align="left" />
+        <ScoreHalf name={away} goals={score.away} align="right" />
       </div>
-      {report.missingGoals > 0 && (
-        <p className="label border-t border-ink/20 py-2 text-ink/60">
-          {report.missingGoals === total
-            ? "Buteurs non publiés par la source"
-            : `Buteurs incomplets : la source ne détaille que ${total - report.missingGoals} but${total - report.missingGoals > 1 ? "s" : ""} sur ${total}`}
-        </p>
-      )}
     </>
   );
 }
@@ -131,12 +120,10 @@ function FinalScore({ data, report }: { data: MatchPresentationData; report: Mat
 function ScoreHalf({
   name,
   goals,
-  scorers,
   align,
 }: {
   name: string;
   goals: number;
-  scorers: ScorerLine[];
   align: "left" | "right";
 }) {
   const label = shortTeamName(name);
@@ -158,14 +145,6 @@ function ScoreHalf({
         </p>
         <p className="display shrink-0 tabular text-[min(16rem,42cqi)]">{goals}</p>
       </div>
-      <ul className={cn("mt-5 space-y-1 text-[13px]", isRight && "md:text-right")} aria-label={`Buteurs, ${fullTeamName(name)}`}>
-        {scorers.map((scorer, i) => (
-          <li key={i}>
-            <span className="font-bold">{scorer.name ?? "Buteur non précisé"}</span>{" "}
-            <span className="tabular text-ink/70">{scorer.goals.join(", ")}</span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
@@ -177,13 +156,15 @@ function ScoreHalf({
 /** Face-à-face en split-screen : deux moitiés séparées par la ligne médiane. */
 function Poster({ data }: { data: MatchPresentationData }) {
   const { match, homeStanding, awayStanding, homeForm, awayForm, statsLabel } = data;
+  // Un classement arrêté est montré plus bas, avec sa date.
+  const rankOf = (row: typeof homeStanding) => (row && data.isTracked ? `${row.rank}e · ${row.points} pts` : null);
   return (
     <div className="relative grid md:grid-cols-2">
       <TeamHalf
         name={match.home_team_name}
         side="Domicile"
         align="left"
-        standing={homeStanding ? `${homeStanding.rank}e · ${homeStanding.points} pts` : null}
+        standing={rankOf(homeStanding)}
         form={homeForm.formSequence}
         formTitle={`Forme (${statsLabel})`}
       />
@@ -191,7 +172,7 @@ function Poster({ data }: { data: MatchPresentationData }) {
         name={match.away_team_name}
         side="Extérieur"
         align="right"
-        standing={awayStanding ? `${awayStanding.rank}e · ${awayStanding.points} pts` : null}
+        standing={rankOf(awayStanding)}
         form={awayForm.formSequence}
         formTitle={`Forme (${statsLabel})`}
       />

@@ -57,6 +57,31 @@ export async function upsertSimulationParams(db: ReturnType<typeof createDb>, ke
     .onConflictDoUpdate({ target: simulationParams.key, set: { params, generatedAt: sql`now()` } });
 }
 
+/** Match de Ligue 1 de la saison, tous clubs confondus. */
+export interface Ligue1SeasonMatch {
+  /** Identifiant football-data.org, stable d'une synchro à l'autre. */
+  id: number;
+  matchday: number;
+  /** Coup d'envoi, ISO UTC. */
+  date: string;
+  home: string;
+  away: string;
+  played: boolean;
+  homeScore?: number;
+  awayScore?: number;
+}
+
+/** Rangée à côté des paramètres du modèle, tirés des mêmes matchs. */
+const LIGUE1_SEASON_KEY = "ligue1-season";
+
+export async function getLigue1Season(db: ReturnType<typeof createDb>): Promise<Ligue1SeasonMatch[]> {
+  return ((await getSimulationParams(db, LIGUE1_SEASON_KEY)) as Ligue1SeasonMatch[] | null) ?? [];
+}
+
+export async function upsertLigue1Season(db: ReturnType<typeof createDb>, season: readonly Ligue1SeasonMatch[]): Promise<void> {
+  await upsertSimulationParams(db, LIGUE1_SEASON_KEY, season);
+}
+
 export interface PredictionLogEntry {
   matchId: string;
   season: string;

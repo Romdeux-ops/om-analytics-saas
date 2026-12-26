@@ -1,7 +1,6 @@
 import { unstable_cache } from "next/cache";
-import { getArticleImage } from "@/src/lib/data/article-image";
 import type { MatchKey } from "@/src/lib/preview/insights";
-import type { ComposedPreview, KeyPlayer, Tendency } from "@/src/lib/preview/compose";
+import type { ComposedPreview, Tendency } from "@/src/lib/preview/compose";
 import { decodeHtmlEntities } from "@/src/lib/text/html-entities";
 
 export interface ScrapedPressArticle {
@@ -9,7 +8,13 @@ export interface ScrapedPressArticle {
   source: string;
   url: string;
   publishedAt?: string;
-  imageUrl?: string;
+}
+
+/** Joueur à suivre : écrit par le staff, aucune source ne donne les buteurs. */
+export interface KeyPlayer {
+  name: string;
+  team: string;
+  description: string;
 }
 
 /** Champs que le staff peut réécrire. Tout le reste est recalculé à chaque affichage. */
@@ -38,6 +43,8 @@ export const OVERRIDABLE_FIELDS = [
 ] as const satisfies readonly (keyof EditorialOverrides)[];
 
 export interface MatchEditorialPreview extends ComposedPreview {
+  keyPlayer: KeyPlayer | null;
+  opponentKeyPlayer: KeyPlayer | null;
   readTimeMinutes: number;
   /** Date du dernier match pris en compte dans les chiffres. */
   dataThrough: string | null;
@@ -127,9 +134,7 @@ const PRESS_EXCLUDED = /streaming|gratuit|code promo|\bcotes?\b|bookmaker|paris 
 export async function getMatchPress(opponent: string): Promise<ScrapedPressArticle[]> {
   return unstable_cache(
     async () => {
-      const query = encodeURIComponent(`("Marseille" OR "OM") "${opponent}" football`);
       const feeds = [
-        `https://news.google.com/rss/search?q=${query}&hl=fr&gl=FR&ceid=FR:fr`,
         "https://www.footmercato.net/flux-rss",
         "https://www.laprovence.com/rss/om.xml",
       ];
@@ -166,17 +171,14 @@ export async function getMatchPress(opponent: string): Promise<ScrapedPressArtic
       const fixture = recent.filter((i) => aboutOpponent(i.title) && aboutOm.test(i.title));
       const others = recent.filter((i) => !fixture.includes(i) && aboutOm.test(i.title));
 
-      return Promise.all(
-        [...fixture, ...others].slice(0, PRESS_LIMIT).map(async (item) => ({
-          title: item.title,
-          source: item.source,
-          url: item.link,
-          publishedAt: item.pubDate,
-          imageUrl: (await getArticleImage(item.link)) ?? undefined,
-        })),
-      );
+      return [...fixture, ...others].slice(0, PRESS_LIMIT).map((item) => ({
+        title: item.title,
+        source: item.source,
+        url: item.link,
+        publishedAt: item.pubDate,
+      }));
     },
-    [`match-press-v2-${opponent}`],
+    [`match-press-v3-${opponent}`],
     { revalidate: 1800, tags: ["match-preview"] },
   )();
 }

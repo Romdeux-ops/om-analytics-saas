@@ -4,11 +4,8 @@ import { memo, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SectionHeading } from "@/src/components/ui/SectionHeading";
 import { LineupPitch, SubstitutesBench } from "@/src/components/simulation/LineupPitch";
-import { SheetAbsencesSection } from "@/src/components/simulation/SheetAbsencesSection";
 import { UnavailablePlayersSection } from "@/src/components/simulation/UnavailablePlayersSection";
-import { areOfficial, isOfficial, originLabel } from "@/src/lib/lineup/origin";
-import type { MatchPresentationData } from "@/src/lib/data/match-presentation";
-import { cn } from "@/src/lib/ui/cn";
+import { lineupFromNames, namesOf, slotsOf } from "@/src/lib/lineup/typed";
 import { shortTeamName } from "@/src/lib/ui/teams";
 import type { AbsenceReason, Formation, LineupSlot, MatchLineups, ProbableLineup, RosterPlayer } from "@/src/lib/types/lineup";
 import { availablePlayersOf, squadOf, staffLineups, withFormation, withStaffLineup } from "@/src/lib/lineup/edit";
@@ -27,9 +24,7 @@ const AVAILABLE_FORMATIONS: Formation[] = [
 ];
 
 interface ProbableLineupsSectionProps {
-  lineups: MatchLineups | null;
-  sheetAbsences: MatchPresentationData["sheetAbsences"];
-  matchDate: Date;
+  lineups: MatchLineups;
   homeTeamName: string;
   awayTeamName: string;
   matchId?: number;
@@ -41,8 +36,6 @@ interface ProbableLineupsSectionProps {
 
 export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   lineups,
-  sheetAbsences,
-  matchDate,
   homeTeamName,
   awayTeamName,
   matchId,
@@ -51,9 +44,6 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   onLineupsChange,
 }: ProbableLineupsSectionProps) {
   const router = useRouter();
-  const official = areOfficial(lineups);
-  // Une feuille de match officielle ne se corrige pas.
-  const canEdit = isAdmin && !official;
   const homeShort = shortTeamName(homeTeamName);
   const awayShort = shortTeamName(awayTeamName);
 
@@ -71,35 +61,43 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
+  /** Texte en cours de saisie, par équipe ; sinon la composition en place, pour la corriger. */
+  const [drafts, setDrafts] = useState<Partial<Record<"home" | "away", string>>>({});
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Équipe en cours d'édition
-  const activeEditingLineup: ProbableLineup | null = useMemo(() => {
-    if (!lineups) return null;
-    return editingTeam === "home" ? lineups.home : lineups.away;
-  }, [lineups, editingTeam]);
+  const activeEditingLineup = lineups[editingTeam];
+  const names = drafts[editingTeam] ?? namesOf(activeEditingLineup);
 
   const currentSelectedSlot: LineupSlot | null = useMemo(() => {
-    if (selectedSlotIndex === null || !activeEditingLineup) return null;
+    if (selectedSlotIndex === null) return null;
     return activeEditingLineup.starters[selectedSlotIndex] ?? null;
   }, [selectedSlotIndex, activeEditingLineup]);
 
   function applyEdit(teamKey: "home" | "away", edited: ProbableLineup) {
-    if (!lineups) return;
     onLineupsChange?.(withStaffLineup(lineups, teamKey, edited));
     setIsDirty(true);
   }
 
   // 1. Changement de formation tactique (ex: 4-3-3 vers 4-2-3-1 ou 4-4-2)
   function handleFormationChange(newFormation: Formation) {
-    if (!lineups) return;
     const current = lineups[editingTeam];
-    if (current.formation === newFormation) return;
+    if (current.formation === newFormation && current.starters.length > 0) return;
     applyEdit(editingTeam, withFormation(current, newFormation));
+  }
+
+  // Saisie au clavier : la seule possible pour un adversaire, dont aucun effectif n'est connu
+  function handleTypedNames() {
+    const typed = lineupFromNames(names, activeEditingLineup);
+    setError(typed.ok ? null : typed.error);
+    setNotice(typed.ok && typed.unknown.length > 0 ? `Hors effectif, à vérifier : ${typed.unknown.join(", ")}.` : null);
+    if (!typed.ok) return;
+    applyEdit(editingTeam, typed.lineup);
+    setDrafts({ ...drafts, [editingTeam]: undefined });
   }
 
   // 2. Choix d'un joueur pour un poste titulaire
   function handleSelectPlayer(slotIndex: number, newPlayer: RosterPlayer) {
-    if (!lineups || !activeEditingLineup) return;
     const teamKey = editingTeam;
     const currentStarters = [...activeEditingLineup.starters];
     const currentSubs = [...activeEditingLineup.substitutes];
@@ -149,7 +147,6 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
     player: RosterPlayer,
     reason: AbsenceReason,
   ) {
-    if (!lineups) return;
     const currentTeamLineup = lineups[teamKey];
     const starters = [...currentTeamLineup.starters];
     let subs = [...currentTeamLineup.substitutes];
@@ -162,14 +159,13 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
       const candidateIdx = subs.findIndex((p) => p.position === targetSlot.player.position);
       const chosenSubIdx = candidateIdx !== -1 ? candidateIdx : (subs.length > 0 ? 0 : -1);
 
-      if (chosenSubIdx !== -1) {
-        const replacementPlayer = subs[chosenSubIdx];
-        subs = subs.filter((_, idx) => idx !== chosenSubIdx);
-        starters[starterIdx] = {
-          ...targetSlot,
-          player: replacementPlayer,
-        };
+      if (chosenSubIdx === -1) {
+        setError(`Aucun remplaçant pour ${player.displayName} : saisis d'abord un nom de plus.`);
+        return;
       }
+      const replacementPlayer = subs[chosenSubIdx];
+      subs = subs.filter((_, idx) => idx !== chosenSubIdx);
+      starters[starterIdx] = { ...targetSlot, player: replacementPlayer };
     } else {
       subs = subs.filter((p) => p.id !== player.id);
     }
@@ -187,7 +183,6 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
 
   // 4. Rétablir un joueur (le retirer des indisponibles et le remettre sur le banc)
   function handleRestorePlayer(teamKey: "home" | "away", playerId: string) {
-    if (!lineups) return;
     const currentTeamLineup = lineups[teamKey];
     const prevUnavailable = currentTeamLineup.unavailable ?? [];
     const target = prevUnavailable.find((u) => u.player.id === playerId);
@@ -205,7 +200,6 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
 
   // 5. Basculer entre Blessé et Suspendu
   function handleToggleUnavailableReason(teamKey: "home" | "away", playerId: string) {
-    if (!lineups) return;
     const currentTeamLineup = lineups[teamKey];
     const prevUnavailable = currentTeamLineup.unavailable ?? [];
 
@@ -227,7 +221,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
 
   // 3. Sauvegarde sur le serveur / base de données
   async function handleSaveLineup() {
-    if (!lineups || !matchId) return;
+    if (!matchId) return;
     setIsSaving(true);
     setError(null);
 
@@ -248,7 +242,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   // 4. Réinitialisation
   async function handleResetLineup() {
     if (!matchId) return;
-    if (!window.confirm("Rétablir les compositions probables calculées automatiquement ?")) return;
+    if (!window.confirm("Effacer les compositions et les absents saisis pour ce match ?")) return;
 
     setIsSaving(true);
     setError(null);
@@ -263,10 +257,10 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
   }
 
   function renderTeam(teamKey: "home" | "away") {
-    if (!lineups) return null;
     const lineup = lineups[teamKey];
     const teamName = teamKey === "home" ? lineups.homeTeam : lineups.awayTeam;
     const editing = isEditMode && editingTeam === teamKey;
+    const known = lineup.starters.length > 0;
 
     return (
       <div className={`space-y-6 ${editing ? "outline-2 outline-offset-8 outline-dashed outline-ink" : ""}`}>
@@ -274,29 +268,36 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
           <span>{teamKey === "home" ? "Domicile" : "Extérieur"}</span>
           {editing ? (
             <span className="bg-ink px-1.5 py-0.5 text-paper">Édition</span>
-          ) : (
-            <span className={cn("px-1.5 py-0.5", isOfficial(lineup.origin) ? "bg-ink text-paper" : "border border-dashed border-ink")}>
-              {originLabel(lineup.origin)}
-            </span>
+          ) : known && (
+            <span className="border border-dashed border-ink px-1.5 py-0.5">Saisie par la rédaction</span>
           )}
         </p>
 
-        <LineupPitch
-          lineup={lineup}
-          teamName={teamName}
-          isEditable={editing}
-          onSlotClick={(idx) => {
-            setEditingTeam(teamKey);
-            setSelectedSlotIndex(idx);
-          }}
-        />
+        {known || editing ? (
+          <>
+            <LineupPitch
+              lineup={lineup}
+              teamName={teamName}
+              isEditable={editing}
+              onSlotClick={(idx) => {
+                setEditingTeam(teamKey);
+                setSelectedSlotIndex(idx);
+              }}
+            />
 
-        <SubstitutesBench
-          substitutes={lineup.substitutes}
-          teamName={teamName}
-          isEditable={editing}
-          onMarkUnavailable={(player, reason) => handleMarkUnavailable(teamKey, player, reason)}
-        />
+            <SubstitutesBench
+              substitutes={lineup.substitutes}
+              teamName={teamName}
+              isEditable={editing}
+              onMarkUnavailable={(player, reason) => handleMarkUnavailable(teamKey, player, reason)}
+            />
+          </>
+        ) : (
+          <div>
+            <p className="display text-4xl">{teamName}</p>
+            <p className="editorial mt-2 text-lg text-ink/60">Composition non saisie.</p>
+          </div>
+        )}
 
         <UnavailablePlayersSection
           unavailable={lineup.unavailable ?? []}
@@ -308,12 +309,6 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
             setEditingTeam(teamKey);
             setIsAbsenceModalOpen(true);
           }}
-        />
-
-        <SheetAbsencesSection
-          absences={sheetAbsences[teamKey]}
-          declaredIds={(lineup.unavailable ?? []).map((u) => u.player.id)}
-          matchDate={matchDate}
         />
       </div>
     );
@@ -329,15 +324,11 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
       <SectionHeading
         index={index}
         className="flex-wrap md:flex-nowrap"
-        title={official ? "Les onze officiels" : "Les onze probables"}
-        subtitle={
-          official
-            ? "La feuille de match : titulaires, schémas et bancs"
-            : "11 de départ, schémas tactiques et bancs, avant la feuille de match"
-        }
+        title="Les compositions"
+        subtitle="Titulaires, schémas et bancs, saisis par la rédaction"
         action={
           <span className="flex flex-wrap items-center justify-end gap-2">
-            {canEdit && (
+            {isAdmin && (
               <button
                 type="button"
                 onClick={() => {
@@ -386,14 +377,14 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
       />
 
       {/* Panneau tactique Staff / Admin */}
-      {canEdit && isEditMode && lineups && (
+      {isAdmin && isEditMode && (
         <div className="ink-block mb-8 space-y-5 p-5">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-paper/25 pb-3">
             <div>
               <p className="label text-paper/60">Panneau tactique staff</p>
               <p className="display mt-1 text-4xl">{editingTeam === "home" ? homeTeamName : awayTeamName}</p>
               <p className="mt-1 text-[11px] text-paper/60">
-                Changez le schéma tactique ou cliquez sur un joueur du terrain pour le remplacer.
+                Choisissez un schéma, saisissez les noms, ou cliquez sur un joueur du terrain pour le remplacer.
               </p>
             </div>
 
@@ -422,7 +413,7 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {AVAILABLE_FORMATIONS.map((f) => {
-                const isSelected = activeEditingLineup?.formation === f;
+                const isSelected = activeEditingLineup.formation === f;
                 return (
                   <button
                     key={f}
@@ -441,11 +432,39 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
             </div>
           </div>
 
+          <div>
+            <label htmlFor="typed-lineup" className="label text-paper/60">
+              Les onze titulaires, puis le banc (gardien d&apos;abord)
+            </label>
+            <p className="mt-1 text-[11px] text-paper/60">
+              Un nom par ligne ou séparés par des virgules, numéro facultatif. Pour l&apos;OM, le nom de famille suffit.
+              <br />
+              Ordre : {slotsOf(activeEditingLineup.formation).map((slot) => slot.role).join(", ")}
+            </p>
+            <textarea
+              id="typed-lineup"
+              rows={12}
+              value={names}
+              onChange={(e) => setDrafts({ ...drafts, [editingTeam]: e.target.value })}
+              className="field mt-2 w-full text-ink"
+            />
+            <button
+              type="button"
+              onClick={handleTypedNames}
+              disabled={drafts[editingTeam] === undefined || !names.trim()}
+              className="label mt-2 border border-paper px-3 py-2 hover:bg-paper hover:text-ink disabled:opacity-40"
+            >
+              Placer ces joueurs
+            </button>
+          </div>
+
           {error && <p className="label border border-live bg-live px-3 py-2 text-on-accent">{error}</p>}
+
+          {notice && <p className="label border border-dashed border-paper px-3 py-2">{notice}</p>}
 
           {saveSuccess && (
             <p className="label border border-paper px-3 py-2">
-              Composition enregistrée avec succès dans le système.
+              Composition enregistrée.
             </p>
           )}
 
@@ -456,14 +475,14 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
               onClick={handleResetLineup}
               className="label border-b border-paper/50 pb-0.5 text-paper/70 hover:border-live hover:text-paper disabled:opacity-40"
             >
-              Rétablir la composition d&apos;origine
+              Effacer la composition saisie
             </button>
 
             <div className="flex items-center gap-3">
               {isDirty && <span className="label text-accent-inverse">Modifications non enregistrées</span>}
               <button
                 type="button"
-                disabled={isSaving}
+                disabled={isSaving || !isDirty}
                 onClick={handleSaveLineup}
                 className="label border border-paper bg-accent px-4 py-2.5 text-on-accent transition-all duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_0_var(--paper)] disabled:opacity-40"
               >
@@ -480,8 +499,8 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
         currentSlot={currentSelectedSlot}
         slotIndex={selectedSlotIndex}
         teamName={editingTeam === "home" ? homeTeamName : awayTeamName}
-        allPlayers={activeEditingLineup ? availablePlayersOf(activeEditingLineup) : []}
-        currentStarters={activeEditingLineup?.starters ?? []}
+        allPlayers={availablePlayersOf(activeEditingLineup)}
+        currentStarters={activeEditingLineup.starters}
         onSelectPlayer={handleSelectPlayer}
       />
 
@@ -489,10 +508,10 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
         open={isAbsenceModalOpen}
         onClose={() => setIsAbsenceModalOpen(false)}
         teamName={editingTeam === "home" ? homeTeamName : awayTeamName}
-        players={activeEditingLineup ? squadOf(activeEditingLineup) : []}
+        players={squadOf(activeEditingLineup)}
         alreadyUnavailableIds={
           new Set(
-            (activeEditingLineup?.unavailable ?? []).map((u) => u.player.id),
+            (activeEditingLineup.unavailable ?? []).map((u) => u.player.id),
           )
         }
         onDeclare={(player, reason) =>
@@ -500,14 +519,6 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
         }
       />
 
-      {!lineups ? (
-        <div className="border-y border-ink py-10">
-          <p className="display text-4xl text-ink/40">Compositions en cours d&apos;ajustement</p>
-          <p className="editorial mt-2 text-lg text-ink/60">
-            Les données d&apos;effectif sont synchronisées automatiquement avec les feuilles de match officielles.
-          </p>
-        </div>
-      ) : (
         <div
           className={
             activeTab === "both"
@@ -518,7 +529,6 @@ export const ProbableLineupsSection = memo(function ProbableLineupsSection({
           {(activeTab === "both" || activeTab === "home") && renderTeam("home")}
           {(activeTab === "both" || activeTab === "away") && renderTeam("away")}
         </div>
-      )}
     </section>
   );
 });

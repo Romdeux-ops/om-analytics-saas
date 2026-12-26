@@ -57,6 +57,8 @@ export interface SeasonDuel {
 }
 
 export interface MatchPredictionData {
+  /** Faux : le résultat n\'arrive plus automatiquement, les points non plus. */
+  isTracked: boolean;
   matchId: number;
   competitionLabel: string;
   homeTeam: string;

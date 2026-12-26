@@ -13,6 +13,7 @@ import { getCompetition } from "@/src/lib/data/competitions";
 import { resolveTeamName } from "@/src/lib/data/lineup";
 import { getPlayedLineup } from "@/src/lib/data/match-lineups";
 import { getDb } from "@/src/lib/db";
+import { isTracked } from "@/src/lib/match/tracking";
 import { createClient } from "@/src/lib/supabase/server";
 import { createPublicClient } from "@/src/lib/supabase/public";
 import { isOmTeam } from "@/src/lib/ui/teams";
@@ -130,6 +131,7 @@ export async function getMatchPredictionData(
 
   const mine = mineRes?.data;
   return {
+    isTracked: isTracked(match.competition),
     matchId: match.id,
     competitionLabel: getCompetition(match.competition).label,
     homeTeam: match.home_team_name,
@@ -152,7 +154,7 @@ export async function getMatchRatingsData(
 ): Promise<MatchRatingsData> {
   const window = ratingWindow(match);
   const { opensAt, closesAt } = ratingWindowBounds(match.date);
-  // Avant l'ouverture, personne n'est encore entré en jeu : inutile de lire la feuille de match.
+  // Avant l'ouverture, personne n'est encore entré en jeu : inutile de lire la composition.
   const players = window === "upcoming" ? [] : await getRateablePlayers(match);
 
   const base: MatchRatingsData = {
@@ -277,7 +279,7 @@ function omSideOf(match: MatchView): { side: "home" | "away"; teamName: string }
 
 /** Joueurs de l'OM à noter. L'affichage et la validation d'un vote passent par la même lecture. */
 export async function getRateablePlayers(match: MatchView): Promise<RateablePlayer[]> {
-  const lineup = await getPlayedLineup(match, omSideOf(match).side, () =>
+  const lineup = await getPlayedLineup(omSideOf(match).side, () =>
     getMatchCustomization(getDb(), match.id).catch(() => null),
   );
   return rateablePlayersOf(lineup);

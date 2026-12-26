@@ -5,18 +5,8 @@
  * Données figées : aucune base n'est lue, aucune API n'est appelée. La requête `getMatchesByExternalIds`
  * est contrôlée avec la synchro, sur base embarquée (`matches:check-sync`).
  */
-import type { MatchView, SnapshotFixture, SnapshotStanding } from "@om/db";
-import {
-  compareDbWithSnapshot,
-  compareSnapshotWithEspn,
-  compareSquad,
-  compareStandings,
-  formatAuditReport,
-  splitKnownDiscrepancies,
-  type Discrepancy,
-  type KnownDiscrepancy,
-} from "../src/data-audit";
-import type { RosterPlayer } from "../src/espn-roster";
+import type { MatchView, SnapshotFixture } from "@om/db";
+import { compareDbWithSnapshot, formatAuditReport, type Discrepancy } from "../src/data-audit";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -77,113 +67,20 @@ check(
   compareDbWithSnapshot([], [fixture({ competition: "coupe", externalId: "espn:9", homeTeam: "TBD", awayTeam: "Marseille", date: "2027-03-02T21:00:00+01:00" })]).length === 0,
 );
 
-// --- Instantané ↔ ESPN ---------------------------------------------------------------------------
-// ESPN : autres identifiants, noms longs ramenés aux noms canoniques par fetchEspnFixtures.
-const espn = (f: SnapshotFixture, overrides: Partial<SnapshotFixture> = {}) => ({ ...f, externalId: `espn:${f.externalId}`, ...overrides });
-check("instantané conforme à ESPN : aucun écart", compareSnapshotWithEspn([nice, brest, tbd], [espn(tbd), espn(nice), espn(brest)]).length === 0);
-check(
-  "horaire à fixer d'un côté : comparaison au jour",
-  compareSnapshotWithEspn([tbd], [espn(tbd, { date: "2027-02-13T21:00:00+01:00", timeTbd: false })]).length === 0,
-);
-const espnDrift = compareSnapshotWithEspn(
-  [nice, brest, tbd],
-  [espn(nice, { homeScore: 2 }), espn(brest, { date: "2027-01-02T19:00:00+01:00" }), espn(tbd, { date: "2027-02-14T21:00:00+01:00" })],
-);
-check(
-  "instantané ↔ ESPN : score, heure et jour",
-  espnDrift.length === 3 &&
-    espnDrift.some((d) => d.detail === "score 1-0 dans l'instantané, 2-0 chez ESPN") &&
-    espnDrift.some((d) => d.detail === "date 2027-01-02 17:00 dans l'instantané, 2027-01-02 19:00 chez ESPN") &&
-    espnDrift.some((d) => d.detail === "date 2027-02-13 dans l'instantané, 2027-02-14 chez ESPN"),
-  details(espnDrift),
-);
-const played = compareSnapshotWithEspn([brest], [espn(brest, { played: true, homeScore: 0, awayScore: 1 })]);
-check("joué chez ESPN seulement : signalé", played.length === 1 && played[0].detail === "joué chez ESPN (0-1), à jouer dans l'instantané", details(played));
-const unpaired = compareSnapshotWithEspn([nice], [espn(brest)]);
-check(
-  "match absent d'un côté ou de l'autre : signalé",
-  unpaired.length === 2 && unpaired[0].detail === "absent chez ESPN" && unpaired[1].detail.startsWith("absent de l'instantané"),
-  details(unpaired),
-);
-// Même affiche deux fois (phase de ligue puis 8es) : chaque match trouve son jumeau le plus proche en date.
-const league = fixture({ competition: "europa", externalId: "a", homeTeam: "Celtic", awayTeam: "Marseille", date: "2026-10-22T21:00:00+02:00" });
-const knockout = { ...league, externalId: "b", date: "2027-03-11T21:00:00+01:00" };
-check("même affiche deux fois : associée par date", compareSnapshotWithEspn([league, knockout], [espn(knockout), espn(league)]).length === 0);
-
-// --- Classement ----------------------------------------------------------------------------------
-const standing = (clubName: string, played: number, points: number): SnapshotStanding => ({
-  rank: 1, clubName, played, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points,
-});
-check(
-  "classement conforme (noms ESPN longs) : aucun écart",
-  compareStandings([standing("Paris-SG", 15, 35), standing("Marseille", 15, 30)], [standing("Paris Saint-Germain", 15, 35), standing("Olympique de Marseille", 15, 30)]).length === 0,
-);
-const table = compareStandings([standing("Paris-SG", 15, 35), standing("Lens", 15, 28)], [standing("Paris-SG", 16, 38), standing("Lille", 15, 27)]);
-check(
-  "classement : matchs joués et points, clubs absents",
-  table.length === 3 &&
-    table[0].detail === "15 matchs et 35 pts dans l'instantané, 16 matchs et 38 pts chez ESPN" &&
-    table.some((d) => d.subject === "Lens" && d.detail === "absent du classement ESPN") &&
-    table.some((d) => d.subject === "Lille" && d.detail === "absent du classement de l'instantané"),
-  details(table),
-);
-
-// --- Effectif ------------------------------------------------------------------------------------
-const athlete = (displayName: string, jersey: number | null, appearances: number) => ({ displayName, jersey, appearances }) as RosterPlayer;
-const squadGaps = compareSquad(
-  [
-    { name: "Geronimo Rulli", jerseyNumber: 1 },
-    { name: "Emerson Palmieri", jerseyNumber: 33 },
-    { name: "Amine Gouiri", jerseyNumber: null },
-    { name: "Joueur Parti", jerseyNumber: 7 },
-  ],
-  [athlete("Gerónimo Rulli", 1, 15), athlete("Emerson", 3, 10), athlete("Amine Gouiri", 9, 12), athlete("Nouvelle Recrue", 20, 2), athlete("Jeune Remplaçant", 40, 0)],
-);
-check(
-  "effectif : numéro différent, recrue inconnue en base, joueur introuvable",
-  squadGaps.length === 3 &&
-    squadGaps.some((d) => d.subject === "Emerson Palmieri" && d.detail === "n° 33 en base, n° 3 chez ESPN") &&
-    squadGaps.some((d) => d.subject === "Nouvelle Recrue" && d.detail.includes("absent de la base")) &&
-    squadGaps.some((d) => d.subject === "Joueur Parti" && d.detail === "introuvable dans l'effectif ESPN"),
-  details(squadGaps),
-);
-
 // --- Rapport -------------------------------------------------------------------------------------
 const generatedAt = new Date("2026-12-16T06:23:00Z");
-const clean = formatAuditReport({ generatedAt, discrepancies: [], acknowledged: [], checked: ["classement Ligue 1 : 18 clubs"], failures: [] });
-check("rapport sans écart : le dit et liste ce qui a été comparé", clean.includes("Aucun écart.") && clean.includes("- classement Ligue 1 : 18 clubs") && clean.includes("2026-12-16 07:23"));
-const many: Discrepancy[] = Array.from({ length: 60 }, (_, i) => ({ category: "squad", subject: `Joueur ${i}`, detail: "a | b" }));
-const report = formatAuditReport({ generatedAt, discrepancies: [...table, ...many], acknowledged: [], checked: [], failures: ["classement Ligue 1 (ESPN) : HTTP 503"] });
+const clean = formatAuditReport({ generatedAt, discrepancies: [], checked: ["table matches : 40 lignes"], failures: [] });
+check("rapport sans écart : le dit et liste ce qui a été comparé", clean.includes("Aucun écart.") && clean.includes("- table matches : 40 lignes") && clean.includes("2026-12-16 07:23"));
+const many: Discrepancy[] = Array.from({ length: 60 }, (_, i) => ({ category: "dbSnapshot", subject: `Match ${i}`, detail: "a | b" }));
+const report = formatAuditReport({ generatedAt, discrepancies: many, checked: [], failures: ["instantanés (base) : connexion refusée"] });
 check(
-  "rapport : sources indisponibles, une section par catégorie, troncature, barres échappées",
-  report.includes("**63 écart(s).**") &&
-    report.includes("- classement Ligue 1 (ESPN) : HTTP 503") &&
-    report.includes("### Classement Ligue 1 : instantané ↔ ESPN (3)") &&
-    report.includes("### Effectif de l'OM : base ↔ ESPN (60)") &&
+  "rapport : source indisponible, section, troncature, barres échappées",
+  report.includes("**60 écart(s).**") &&
+    report.includes("- instantanés (base) : connexion refusée") &&
+    report.includes("### Matchs : base ↔ instantané synchronisé (60)") &&
     report.includes("… et 10 autre(s).") &&
-    !report.includes("Joueur 50 ") &&
+    !report.includes("Match 50 ") &&
     report.includes("a \\| b"),
-);
-
-// --- Écarts connus ---------------------------------------------------------------------------
-const known: KnownDiscrepancy[] = [
-  { category: "squad", subject: "Emerson Palmieri", detail: "n° 33 en base, n° 3 chez ESPN", reason: "vérifié", verifiedOn: "2026-12-16" },
-];
-const split = splitKnownDiscrepancies(squadGaps, known);
-check(
-  "écart connu : retiré des écarts signalés, les autres restent",
-  split.acknowledged.length === 1 && split.open.length === 2 && !split.open.some((d) => d.subject === "Emerson Palmieri"),
-  details(split.open),
-);
-const changed = splitKnownDiscrepancies(
-  [{ category: "squad", subject: "Emerson Palmieri", detail: "n° 33 en base, n° 5 chez ESPN" }],
-  known,
-);
-check("écart connu : signalé de nouveau si une valeur change", changed.open.length === 1 && changed.acknowledged.length === 0);
-const withKnown = formatAuditReport({ generatedAt, discrepancies: [], acknowledged: split.acknowledged, checked: [], failures: [] });
-check(
-  "rapport : écarts connus rappelés sans être comptés",
-  withKnown.includes("Aucun écart.") && withKnown.includes("### Écarts connus, non signalés (1)") && withKnown.includes("| Emerson Palmieri |"),
 );
 
 console.log(failures === 0 ? "\nTous les contrôles passent." : `\n${failures} contrôle(s) en échec.`);

@@ -1,47 +1,16 @@
-import { unstable_cache } from "next/cache";
-import { injuredIn } from "@/src/lib/lineup/origin";
 import type {
   Formation,
   LineupSlot,
   PlayerPosition,
-  ProbableLineup,
   RosterPlayer,
 } from "@/src/lib/types/lineup";
 
-// ---------------------------------------------------------------------------
-// ESPN Team ID mapping (subset of football-sync/teams.ts)
-// ---------------------------------------------------------------------------
-
-const ESPN_TEAM_IDS: Record<string, { id: string; league: string }> = {
-  // Ligue 1 2026-2027
-  Angers:       { id: "7868", league: "fra.1" },
-  Auxerre:      { id: "172",  league: "fra.1" },
-  Brest:        { id: "6997", league: "fra.1" },
-  "Le Havre":   { id: "3236", league: "fra.1" },
-  "Le Mans":    { id: "2697", league: "fra.1" },
-  Lens:         { id: "175",  league: "fra.1" },
-  Lille:        { id: "166",  league: "fra.1" },
-  Lorient:      { id: "273",  league: "fra.1" },
-  Lyon:         { id: "167",  league: "fra.1" },
-  Marseille:    { id: "176",  league: "fra.1" },
-  Monaco:       { id: "174",  league: "fra.1" },
-  Nice:         { id: "2502", league: "fra.1" },
-  "Paris FC":   { id: "6851", league: "fra.1" },
-  "Paris-SG":   { id: "160",  league: "fra.1" },
-  Rennes:       { id: "169",  league: "fra.1" },
-  Strasbourg:   { id: "180",  league: "fra.1" },
-  Toulouse:     { id: "179",  league: "fra.1" },
-  Troyes:       { id: "170",  league: "fra.1" },
-  // Europa League 2026-2027
-  "Beşiktaş":       { id: "1895", league: "uefa.europa" },
-  Olympiacos:       { id: "435",  league: "uefa.europa" },
-  "Sturm Graz":     { id: "3746", league: "uefa.europa" },
-  Leverkusen:       { id: "131",  league: "uefa.europa" },
-  "Levski Sofia":   { id: "490",  league: "uefa.europa" },
-  Celta:            { id: "85",   league: "uefa.europa" },
-  Celtic:           { id: "256",  league: "uefa.europa" },
-  Anderlecht:       { id: "441",  league: "uefa.europa" },
-};
+/** Noms employés partout sur le site : Ligue 1, puis adversaires en Europa League. */
+const CLUBS = [
+  "Angers", "Auxerre", "Brest", "Le Havre", "Le Mans", "Lens", "Lille", "Lorient", "Lyon",
+  "Marseille", "Monaco", "Nice", "Paris FC", "Paris-SG", "Rennes", "Strasbourg", "Toulouse", "Troyes",
+  "Beşiktaş", "Olympiacos", "Sturm Graz", "Leverkusen", "Levski Sofia", "Celta", "Celtic", "Anderlecht",
+];
 
 const ALIASES: Record<string, string> = {
   "Olympique de Marseille": "Marseille",
@@ -88,100 +57,34 @@ const ALIASES: Record<string, string> = {
 };
 
 export function resolveTeamName(name: string): string {
-  if (ESPN_TEAM_IDS[name]) return name;
+  if (CLUBS.includes(name)) return name;
   if (ALIASES[name]) return ALIASES[name];
   const trimmed = name.trim();
-  if (ESPN_TEAM_IDS[trimmed]) return trimmed;
+  if (CLUBS.includes(trimmed)) return trimmed;
   if (ALIASES[trimmed]) return ALIASES[trimmed];
 
   const lower = trimmed.toLowerCase();
   for (const [alias, target] of Object.entries(ALIASES)) {
     if (alias.toLowerCase() === lower) return target;
   }
-  for (const canon of Object.keys(ESPN_TEAM_IDS)) {
+  for (const canon of CLUBS) {
     if (canon.toLowerCase() === lower || lower.includes(canon.toLowerCase())) return canon;
   }
   return name;
 }
 
 // ---------------------------------------------------------------------------
-// ESPN Roster Fetching (inline — pas de dépendance vers football-sync)
+// Onze de départ
 // ---------------------------------------------------------------------------
 
-const ESPN_BASE = "https://site.web.api.espn.com/apis";
-
-interface EspnStat { name: string; value?: number | null }
-interface EspnStatCat { name: string; stats: EspnStat[] }
-
-function espnStatValue(cats: EspnStatCat[] | undefined, catName: string, statName: string): number {
-  if (!cats) return 0;
-  const cat = cats.find((c) => c.name === catName);
-  const stat = cat?.stats.find((s) => s.name === statName);
-  return typeof stat?.value === "number" ? stat.value : 0;
-}
-
-function normPosition(pos?: { name?: string; displayName?: string }): { position: PlayerPosition; label: string } {
-  const name = pos?.name?.toLowerCase() ?? "";
-  if (name.includes("goalkeeper") || name.includes("goal")) return { position: "GK", label: pos?.displayName ?? "GK" };
-  if (name.includes("defender") || name.includes("back")) return { position: "DEF", label: pos?.displayName ?? "Defender" };
-  if (name.includes("forward") || name.includes("striker") || name.includes("winger")) return { position: "FWD", label: pos?.displayName ?? "Forward" };
-  return { position: "MID", label: pos?.displayName ?? "Midfielder" };
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function parseEspnAthlete(athlete: any): RosterPlayer {
-  const { position, label } = normPosition(athlete.position);
-  const cats = athlete.statistics?.splits?.categories;
-  const appearances = espnStatValue(cats, "general", "appearances");
-  const subIns = espnStatValue(cats, "general", "subIns");
-
-  return {
-    id: athlete.id,
-    displayName: athlete.displayName ?? "",
-    shortName: athlete.shortName ?? "",
-    jersey: athlete.jersey ? Number(athlete.jersey) : null,
-    position,
-    positionLabel: label,
-    age: athlete.age ?? 0,
-    nationality: athlete.citizenship ?? "",
-    headshotUrl: athlete.headshot?.href ?? null,
-    appearances,
-    subIns,
-    starts: Math.max(0, appearances - subIns),
-    goals: espnStatValue(cats, "offensive", "totalGoals"),
-    assists: espnStatValue(cats, "offensive", "goalAssists"),
-    saves: espnStatValue(cats, "goalKeeping", "saves"),
-    isInjured:
-      (athlete.injuries?.length ?? 0) > 0 ||
-      athlete.status?.type === "injury" ||
-      athlete.status?.name?.toLowerCase() === "injured",
-  };
-}
-
-async function fetchEspnRoster(espnTeamId: string, league: string): Promise<RosterPlayer[]> {
-  const url = `${ESPN_BASE}/site/v2/sports/soccer/${league}/teams/${espnTeamId}/roster`;
-  const res = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
-  });
-  if (!res.ok) throw new Error(`ESPN roster ${espnTeamId} (${league}) → HTTP ${res.status}`);
-  const data = await res.json();
-  return (data.athletes ?? []).map(parseEspnAthlete).sort(
-    (a: RosterPlayer, b: RosterPlayer) => b.appearances - a.appearances,
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Lineup Builder (inline)
-// ---------------------------------------------------------------------------
-
-interface FormationSlot {
+export interface FormationSlot {
   position: PlayerPosition;
   role: string;
   x: number;
   y: number;
 }
 
-const FORMATION_SLOTS: Record<Formation, FormationSlot[]> = {
+export const FORMATION_SLOTS: Record<Formation, FormationSlot[]> = {
   "4-3-3": [
     { position: "GK",  role: "GK",  x: 50, y: 5 },
     { position: "DEF", role: "LB",  x: 15, y: 25 },
@@ -275,191 +178,43 @@ const FORMATION_SLOTS: Record<Formation, FormationSlot[]> = {
   ],
 };
 
-export { FORMATION_SLOTS };
-
-const KNOWN_SPECIFIC_ROLES: Record<string, { role: string; secondary?: string[] }> = {
-  // OM (Effectif 2026-2027)
-  "timothy weah": { role: "RB", secondary: ["RWB", "RW"] },
-  "weah": { role: "RB", secondary: ["RWB", "RW"] },
-  "emerson": { role: "LB", secondary: ["LWB"] },
-  "emerson palmieri": { role: "LB", secondary: ["LWB"] },
-  "ulisses garcia": { role: "LB", secondary: ["LWB"] },
-  "nayef aguerd": { role: "CB" },
-  "aguerd": { role: "CB" },
-  "cj egan-riley": { role: "CB", secondary: ["RB"] },
-  "egan-riley": { role: "CB", secondary: ["RB"] },
-  "derek cornelius": { role: "CB" },
-  "cornelius": { role: "CB" },
-  "bamo meïté": { role: "CB" },
-  "bamo meite": { role: "CB" },
-  "alexi koum": { role: "CB", secondary: ["LB"] },
-  "kelyann bezahaf": { role: "RB" },
-  "jeffrey de lange": { role: "GK" },
-  "de lange": { role: "GK" },
-  "théo vermot": { role: "GK" },
-  "theo vermot": { role: "GK" },
-  "jelle van neck": { role: "GK" },
-  "pierre-emile højbjerg": { role: "CDM", secondary: ["CM"] },
-  "pierre-emile hojbjerg": { role: "CDM", secondary: ["CM"] },
-  "højbjerg": { role: "CDM", secondary: ["CM"] },
-  "tochukwu nnadi": { role: "CDM", secondary: ["CM"] },
-  "nnadi": { role: "CDM", secondary: ["CM"] },
-  "geoffrey kondogbia": { role: "CDM", secondary: ["CM"] },
-  "kondogbia": { role: "CDM", secondary: ["CM"] },
-  "himad abdelli": { role: "CM", secondary: ["CAM"] },
-  "abdelli": { role: "CM", secondary: ["CAM"] },
-  "angel gomes": { role: "CM", secondary: ["CAM"] },
-  "gomes": { role: "CM", secondary: ["CAM"] },
-  "nouhoum kamissoko": { role: "CM" },
-  "amine gouiri": { role: "ST", secondary: ["CF"] },
-  "gouiri": { role: "ST", secondary: ["CF"] },
-  "neal maupay": { role: "ST" },
-  "maupay": { role: "ST" },
-  "faris moumbagna": { role: "ST" },
-  "moumbagna": { role: "ST" },
-  "igor paixão": { role: "LW", secondary: ["LM"] },
-  "igor paixao": { role: "LW", secondary: ["LM"] },
-  "paixão": { role: "LW", secondary: ["LM"] },
-  "amine harit": { role: "RW", secondary: ["CAM", "LW"] },
-  "harit": { role: "RW", secondary: ["CAM", "LW"] },
-  "keyliane abdallah": { role: "RW" },
-  "tadjidine mmadi": { role: "LW" },
-
-  // ESTAC Troyes
-  "zacharie boucher": { role: "GK" },
-  "hillel konaté": { role: "GK" },
-  "ismael boura": { role: "LB" },
-  "adrien monfray": { role: "CB" },
-  "paolo gozzi": { role: "CB" },
-  "paolo gozzi iweru": { role: "CB" },
-  "michel diaz": { role: "CB" },
-  "yvann titi": { role: "RB" },
-  "lucas maronnier": { role: "LB" },
-  "xavier chavalerin": { role: "CDM", secondary: ["CM"] },
-  "chavalerin": { role: "CDM", secondary: ["CM"] },
-  "youssouf m'changama": { role: "CM", secondary: ["CAM"] },
-  "junior olaitan": { role: "CAM", secondary: ["CM"] },
-  "cyriaque irie": { role: "RW" },
-  "jafet mpanzu": { role: "LW" },
-  "renaud ripart": { role: "ST" },
-  "ripart": { role: "ST" },
-  "nicolas de préville": { role: "ST" },
-  "tawfick issa": { role: "ST" },
-  "taïryk arconte": { role: "ST" },
-};
-
-function getPlayerRole(player: RosterPlayer): { role: string; secondary: string[] } {
-  const normName = player.displayName.toLowerCase().trim();
-  const shortNorm = player.shortName.toLowerCase().trim();
-
-  for (const [key, mapping] of Object.entries(KNOWN_SPECIFIC_ROLES)) {
-    if (normName === key || shortNorm === key || normName.includes(key)) {
-      return { role: mapping.role, secondary: mapping.secondary ?? [] };
-    }
-  }
-
-  const label = (player.positionLabel || "").toLowerCase();
-  if (player.position === "GK") return { role: "GK", secondary: [] };
-  if (player.position === "DEF") {
-    if (label.includes("left") || label.includes("gauch")) return { role: "LB", secondary: ["LWB"] };
-    if (label.includes("right") || label.includes("droit")) return { role: "RB", secondary: ["RWB"] };
-    return { role: "CB", secondary: [] };
-  }
-  if (player.position === "MID") {
-    if (label.includes("defensive") || label.includes("défensif")) return { role: "CDM", secondary: ["CM"] };
-    if (label.includes("attacking") || label.includes("offensif")) return { role: "CAM", secondary: ["CM"] };
-    return { role: "CM", secondary: ["CDM", "CAM"] };
-  }
-  if (player.position === "FWD") {
-    if (label.includes("left") || label.includes("gauch")) return { role: "LW", secondary: ["LM"] };
-    if (label.includes("right") || label.includes("droit")) return { role: "RW", secondary: ["RM"] };
-    return { role: "ST", secondary: ["CF"] };
-  }
-  return { role: "CM", secondary: [] };
+/** Poste habituel d'un joueur, d'après son libellé dans l'effectif, et ceux où il dépanne. */
+function rolesOf({ position, positionLabel }: RosterPlayer): string[] {
+  const label = positionLabel.toLowerCase();
+  const side = label.includes("gauche") ? "L" : label.includes("droit") ? "R" : null;
+  if (position === "GK") return ["GK"];
+  if (position === "DEF") return side ? [`${side}B`, `${side}WB`] : ["CB"];
+  if (position === "FWD") return side ? [`${side}W`, `${side}M`] : ["ST"];
+  if (label.includes("défensif")) return ["CDM", "CM"];
+  if (label.includes("offensif")) return ["CAM", "CM"];
+  return ["CM", "CDM", "CAM"];
 }
 
-function starterScore(p: RosterPlayer): number {
-  return p.starts * 2 + p.subIns;
-}
-
-export function buildProbableLineup(
-  roster: RosterPlayer[],
-  formation: Formation = "4-3-3",
-): ProbableLineup {
-  const slots = FORMATION_SLOTS[formation] ?? FORMATION_SLOTS["4-3-3"];
-  const available = roster
-    .filter((p) => !p.isInjured)
-    .sort((a, b) => starterScore(b) - starterScore(a));
-
-  const used = new Set<string>();
-  const starters: (LineupSlot | null)[] = new Array(slots.length).fill(null);
-
-  // Passe 1 : le poste habituel d'abord, les postes secondaires ensuite. Dans l'autre sens, un ailier
-  // droit dépanneur prendrait l'aile gauche au titulaire du poste.
-  const fits = [
-    (p: RosterPlayer, role: string) => getPlayerRole(p).role === role,
-    (p: RosterPlayer, role: string) => getPlayerRole(p).secondary.includes(role),
+/**
+ * Place onze joueurs sur un schéma : poste habituel, postes de dépannage, même ligne, puis qui reste.
+ * Une première proposition que la rédaction corrige : aucune source ne dit qui joue.
+ */
+export function buildLineup(
+  players: readonly RosterPlayer[],
+  formation: Formation,
+): { starters: LineupSlot[]; substitutes: RosterPlayer[] } {
+  const slots = FORMATION_SLOTS[formation];
+  const left = [...players];
+  const placed: (RosterPlayer | undefined)[] = slots.map(() => undefined);
+  const fits: ((p: RosterPlayer, slot: FormationSlot) => boolean)[] = [
+    (p, slot) => rolesOf(p)[0] === slot.role,
+    (p, slot) => rolesOf(p).includes(slot.role),
+    (p, slot) => p.position === slot.position,
+    () => true,
   ];
   for (const fit of fits) {
     slots.forEach((slot, i) => {
-      const candidate = starters[i] ? undefined : available.find((p) => !used.has(p.id) && fit(p, slot.role));
-      if (!candidate) return;
-      used.add(candidate.id);
-      starters[i] = { player: candidate, role: slot.role, x: slot.x, y: slot.y };
+      const index = placed[i] ? -1 : left.findIndex((p) => fit(p, slot));
+      if (index !== -1) placed[i] = left.splice(index, 1)[0];
     });
   }
-
-  // Passe 2 : Remplir les slots restants avec les joueurs de même ligne générale (DEF, MID, FWD, GK)
-  for (let i = 0; i < slots.length; i++) {
-    if (!starters[i]) {
-      const slot = slots[i];
-      const fallback =
-        available.find((p) => !used.has(p.id) && p.position === slot.position) ??
-        available.find((p) => !used.has(p.id));
-
-      if (fallback) {
-        used.add(fallback.id);
-        starters[i] = { player: fallback, role: slot.role, x: slot.x, y: slot.y };
-      }
-    }
-  }
-
-  // Remplaçants : les meilleurs restants (max 9)
-  const substitutes = available.filter((p) => !used.has(p.id)).slice(0, 9);
-
-  // Joueurs indisponibles (blessés recensés dans l'effectif)
-  const unavailable = injuredIn(roster);
-
   return {
-    origin: "squad",
-    formation,
-    starters: starters.filter((s): s is LineupSlot => s !== null),
-    substitutes,
-    unavailable,
-    allSquadPlayers: roster,
+    starters: slots.flatMap(({ role, x, y }, i) => (placed[i] ? [{ player: placed[i], role, x, y }] : [])),
+    substitutes: left.slice(0, 9),
   };
-}
-
-// ---------------------------------------------------------------------------
-// Public API (server-side, cached)
-// ---------------------------------------------------------------------------
-
-/** Effectif d'un club, avec ses statistiques de la saison. Cache 1 h. */
-export async function getTeamRoster(teamName: string): Promise<RosterPlayer[]> {
-  const canonicalName = resolveTeamName(teamName);
-  const entry = ESPN_TEAM_IDS[canonicalName];
-  if (!entry) {
-    throw new Error(`Équipe "${teamName}" (résolue en "${canonicalName}") non trouvée dans ESPN_TEAM_IDS`);
-  }
-
-  return unstable_cache(
-    () => fetchEspnRoster(entry.id, entry.league),
-    [`roster-${canonicalName}`],
-    { revalidate: 3600, tags: ["lineups"] },
-  )();
-}
-
-/** Composition de repli, quand aucune feuille de match n'est connue : les plus titularisés. */
-export async function getProbableLineup(teamName: string): Promise<ProbableLineup> {
-  return buildProbableLineup(await getTeamRoster(teamName));
 }

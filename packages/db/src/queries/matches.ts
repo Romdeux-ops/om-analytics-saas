@@ -30,12 +30,17 @@ export interface MatchView {
 
 const OM_CLUB_NAME = "Olympique de Marseille";
 
+/** Au-delà du coup d'envoi, un match sans résultat automatique n'est plus « le prochain ». */
+const UNTRACKED_GRACE_MS = 3 * 3_600_000;
+
 /**
  * Matchs ouverts à la simulation, dans l'ordre du calendrier. La Coupe en est exclue : l'adversaire peut
  * être un club amateur sur lequel aucune source ne donne de force ni d'effectif.
+ * Seule la Ligue 1 reçoit ses résultats automatiquement : ailleurs, un match commencé resterait « à jouer » pour toujours.
  */
 const simulable = () =>
-  and(eq(matches.played, false), eq(matches.postponed, false), ne(matches.competition, "coupe"));
+  and(eq(matches.played, false), eq(matches.postponed, false), ne(matches.competition, "coupe"),
+    or(eq(matches.competition, "ligue1"), gte(matches.date, new Date(Date.now() - UNTRACKED_GRACE_MS))));
 
 function matchSelectFields() {
   return {

@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: SimulationPageProps): Promise
     title: `${shortTeamName(match.home_team_name)} – ${shortTeamName(match.away_team_name)}`,
     description: hasKickedOff(match)
       ? `${affiche} : le match, les notes et les pronos des supporters.`
-      : `Avant-match ${affiche} : forme, classement, compositions probables et simulation.`,
+      : `Avant-match ${affiche} : forme, classement et simulation.`,
     path: `/simulation/${match.id}`,
   });
 }

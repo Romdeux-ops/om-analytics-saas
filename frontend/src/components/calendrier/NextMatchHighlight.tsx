@@ -55,7 +55,7 @@ export async function NextMatchHighlight() {
         <div>
           <p className="label text-paper/60">{isCup ? "Pronostics" : "Avant-match"}</p>
           <p className="editorial mt-1 text-lg leading-snug text-paper/80">
-            {isCup ? "Pas de simulation en Coupe de France, mais ton prono compte." : "Forme, compositions et simulateur."}
+            {isCup ? "Pas de simulation en Coupe de France, mais ton prono compte." : "Forme, classement et simulateur."}
           </p>
           <Link
             href={isCup ? "/pronostics" : "/simulation"}

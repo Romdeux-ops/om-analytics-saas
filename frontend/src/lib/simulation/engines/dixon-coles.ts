@@ -263,7 +263,7 @@ export const dixonColesEngine: SimulationEngine = {
     const name = (p: SimPlayer | undefined, side: Side) => p?.shortName ?? teams[side].name;
     const outfield = (side: Side) => onPitch[side].filter((p) => p.position !== "GK");
     const keeper = (side: Side) => onPitch[side].find((p) => p.position === "GK");
-    const drawShooter = (side: Side) => rng.weighted(onPitch[side], (p) => SCORER_WEIGHT[p.position] * (1 + p.seasonGoals * 0.3));
+    const drawShooter = (side: Side) => rng.weighted(onPitch[side], (p) => SCORER_WEIGHT[p.position]);
     const xg = (min: number, max: number) => Math.round(rng.range(min, max) * 100) / 100;
 
     push(0, "kickoff", "home", 2, commentary(rng, "kickoff", { team: teams.home.name }));
@@ -281,7 +281,7 @@ export const dixonColesEngine: SimulationEngine = {
         case "disallowed": {
           const scorer = drawShooter(side);
           const assister = rng.chance(ASSIST_RATE)
-            ? rng.weighted(onPitch[side].filter((pl) => pl.id !== scorer?.id), (pl) => ASSIST_WEIGHT[pl.position] * (1 + pl.seasonAssists * 0.3))
+            ? rng.weighted(onPitch[side].filter((pl) => pl.id !== scorer?.id), (pl) => ASSIST_WEIGHT[pl.position])
             : undefined;
           const p = name(scorer, side);
           const text = commentary(rng, "goal", { p }) + (assister ? commentary(rng, "assist", { a: assister.shortName }) : "");

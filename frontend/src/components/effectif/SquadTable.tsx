@@ -4,9 +4,9 @@ import type { FanSeasonRating } from "@/src/lib/predictions/types";
 import { formatRating } from "@/src/lib/predictions/window";
 import type { PlayerView } from "@/src/lib/types/player";
 import { cn } from "@/src/lib/ui/cn";
-import { formatMarketValue, groupPlayersByPosition } from "@/src/lib/ui/market-value";
+import { groupPlayersByPosition } from "@/src/lib/ui/positions";
 
-/** Fiche joueur façon vignette d'album : numéro géant en filigrane, stats en pied. */
+/** Fiche joueur façon vignette d'album : numéro géant en filigrane, âge en pied. */
 function PlayerCard({
   player,
   featured,
@@ -48,28 +48,9 @@ function PlayerCard({
         )}
       </div>
 
-      <dl className="relative mt-4 grid grid-cols-4 gap-2 border-t border-current pt-2 text-[11px] tabular">
-        <div>
-          <dt className="label opacity-60">Âge</dt>
-          <dd className="font-bold">{player.age}</dd>
-        </div>
-        <div>
-          <dt className="label opacity-60">MJ</dt>
-          <dd className="font-bold">{player.matchesPlayed}</dd>
-        </div>
-        <div>
-          <dt className="label opacity-60">B/PD</dt>
-          <dd className="font-bold">
-            {player.goals}/{player.assists}
-          </dd>
-        </div>
-        <div className="text-right">
-          <dt className="label opacity-60">Valeur</dt>
-          <dd className="font-bold text-accent-text group-hover:text-accent-inverse">
-            {formatMarketValue(player.marketValue)}
-          </dd>
-        </div>
-      </dl>
+      {player.age > 0 && (
+        <p className="relative mt-4 border-t border-current pt-2 text-[11px] font-bold tabular">{player.age} ans</p>
+      )}
     </li>
   );
 }
@@ -77,13 +58,11 @@ function PlayerCard({
 interface SquadTableProps {
   players: readonly PlayerView[];
   season?: string;
-  /** Journée de Ligue 1 couverte par les stats joueurs ; 0 avant la reprise. */
-  matchday?: number;
   /** Indexé par nom normalisé (normalizePlayerName). */
   fanRatings?: Record<string, FanSeasonRating>;
 }
 
-export function SquadTable({ players, season = formatSeason(), matchday = 0, fanRatings = {} }: SquadTableProps) {
+export function SquadTable({ players, season = formatSeason(), fanRatings = {} }: SquadTableProps) {
   const groups = groupPlayersByPosition(players);
 
   return (
@@ -124,8 +103,7 @@ export function SquadTable({ players, season = formatSeason(), matchday = 0, fan
       </div>
 
       <p className="label mt-10 border-t border-ink pt-3 text-ink/50">
-        MJ = matchs joués · B = buts · PD = passes décisives · Note fans = moyenne des supporters sur la saison
-        {matchday > 0 && ` · Ligue 1 après J${matchday}`}
+        Note fans = moyenne des supporters sur la saison
       </p>
     </section>
   );

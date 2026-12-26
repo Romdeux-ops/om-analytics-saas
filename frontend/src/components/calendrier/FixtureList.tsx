@@ -48,7 +48,7 @@ export function FixtureList({
   showCompetition = false,
   note,
 }: FixtureListProps) {
-  const { earlier, lastResult, upcoming, postponed, later } = splitFixtures(fixtures);
+  const { earlier, lastResult, missing, upcoming, postponed, later } = splitFixtures(fixtures);
   const competitions = [...new Set(fixtures.map((f) => f.competition))];
 
   return (
@@ -68,6 +68,9 @@ export function FixtureList({
         )}
         {lastResult && (
           <FixtureGroup title="Dernier résultat" fixtures={[lastResult]} showCompetition={showCompetition} />
+        )}
+        {missing.length > 0 && (
+          <FixtureGroup title="Sans résultat" fixtures={missing} showCompetition={showCompetition} />
         )}
         <MonthGroups fixtures={upcoming} showCompetition={showCompetition} />
         {postponed.length > 0 && (

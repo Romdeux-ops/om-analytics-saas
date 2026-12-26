@@ -1,21 +1,19 @@
 import type { MatchView } from "@om/db";
-import type { SheetAbsence } from "@om/db/match-sheet";
 import { currentSeasonYear } from "@om/db/season";
 import { getOmFixtures } from "@/src/lib/data/calendar";
 import { getCompetition, getLigue1Standings, getEuropaStandings } from "@/src/lib/data/competitions";
-import { getMatchForm, type TeamFormData } from "@/src/lib/data/team-form";
-import { getMatchLineups, type LastMatch } from "@/src/lib/data/match-lineups";
-import { ESPN_LEAGUES } from "@/src/lib/data/match-sheets";
-import { getSheetAbsences } from "@/src/lib/data/sheet-absences";
-import type { CoachProfile } from "@/src/lib/data/coaches";
+import { getFootballSnapshot } from "@/src/lib/data/football";
+import { getMatchLineups } from "@/src/lib/data/match-lineups";
 import { getMatchPress, readOverrides, readTimeOf, type MatchEditorialPreview } from "@/src/lib/data/match-preview";
-import { getPlayedMatch, getSeasonMatches, getUsualFormation } from "@/src/lib/data/season-matches";
+import { findPlayed, getLigue1SeasonMatches } from "@/src/lib/data/season-matches";
 import { getLigue1HeadToHead } from "@/src/lib/data/head-to-head";
-import { composePreview, styleOf, type TeamSheet } from "@/src/lib/preview/compose";
-import { buildLeague, buildTeamProfile, type SeasonMatch } from "@/src/lib/preview/season-stats";
-import { formAtKickoff, leaguePhaseOf, standingsAtKickoff } from "@/src/lib/match/at-kickoff";
+import { composePreview, type TeamSheet } from "@/src/lib/preview/compose";
+import { buildLeague, buildTeamProfile } from "@/src/lib/preview/season-stats";
+import { formAtKickoff, standingsAtKickoff } from "@/src/lib/match/at-kickoff";
+import type { TeamFormData } from "@/src/lib/match/form";
 import { matchMoment, type MatchMoment } from "@/src/lib/match/phase";
-import { buildMatchReport, type MatchReport } from "@/src/lib/match/report";
+import type { Scoreline } from "@om/db/prediction-points";
+import { isTracked } from "@/src/lib/match/tracking";
 import { hasKickedOff } from "@/src/lib/predictions/window";
 import { getUpcomingMatches } from "@/src/lib/data/matches";
 import { ordinal, withDe } from "@/src/lib/preview/names";
@@ -74,13 +72,17 @@ export function getStadiumInfo(homeTeam: string): StadiumInfo {
 
 export interface MatchPresentationData extends MatchMoment {
   match: MatchView;
-  /** Score, buteurs et statistiques ; présent si et seulement si le match est terminé (`phase: "after"`). */
-  report: MatchReport | null;
+  /** Présent si et seulement si le match est terminé (`phase: "after"`). */
+  score: Scoreline | null;
   /**
-   * Une fois le match commencé, classement et forme sont recalculés sur les résultats de la saison.
-   * Faux si ces résultats manquent : on ne montre alors ni l'un ni l'autre, plutôt que ceux du jour.
+   * Résultats de la saison connus : la forme en vient, comme le classement une fois le match commencé.
+   * Faux s'ils manquent (Europa League, synchro pas encore passée) : on le dit, sans rien afficher à la place.
    */
-  hasStatsAtKickoff: boolean;
+  hasSeasonResults: boolean;
+  /** Les résultats de cette compétition arrivent automatiquement. */
+  isTracked: boolean;
+  /** Date de la dernière mise à jour du classement, s'il ne bouge plus. */
+  standingsFrozenAt: string | null;
   competition: CompetitionId;
   competitionLabel: string;
   /** « J15 », « 32es de finale » ; vide si inconnu. */
@@ -94,11 +96,10 @@ export interface MatchPresentationData extends MatchMoment {
   standings: readonly StandingRow[];
   homeForm: TeamFormData;
   awayForm: TeamFormData;
-  homeCoach: CoachProfile;
-  awayCoach: CoachProfile;
-  lineups: MatchLineups | null;
-  /** Absents déduits de la feuille officielle (Ligue 1 seulement). null : on ne sait pas. */
-  sheetAbsences: Record<"home" | "away", SheetAbsence[] | null>;
+  /** Nom enregistré pour ce match par la synchro, figé au coup d'envoi, ou correction du staff. null : inconnu. */
+  homeCoach: string | null;
+  awayCoach: string | null;
+  lineups: MatchLineups;
   editorialPreview: MatchEditorialPreview;
   upcomingMatches: MatchView[];
   isNextMatch: boolean;
@@ -117,32 +118,6 @@ async function findFixture(match: MatchView, home: string, away: string): Promis
 }
 
 const DAY_MS = 24 * 3600 * 1000;
-
-/** Dernier match de l'équipe, toutes compétitions suivies, s'il date de 4 jours au plus. */
-function shortRestOf(
-  team: string,
-  kickoff: Date,
-  sources: { competition: string; matches: readonly SeasonMatch[] }[],
-): TeamSheet["shortRest"] {
-  const played = sources
-    .flatMap(({ competition, matches }) =>
-      matches
-        .filter((m) => (m.home === team || m.away === team) && new Date(m.date) < kickoff)
-        .map((m) => ({ competition, opponent: m.home === team ? m.away : m.home, date: new Date(m.date) })),
-    )
-    .sort((a, b) => b.date.getTime() - a.date.getTime())[0];
-  if (!played) return null;
-  const days = Math.round((kickoff.getTime() - played.date.getTime()) / DAY_MS);
-  return days <= 4 ? { days, competition: played.competition, opponent: played.opponent } : null;
-}
-
-function squadOf(lineup: ProbableLineup | undefined): TeamSheet["squad"] {
-  return (lineup?.allSquadPlayers ?? []).map((p) => ({ name: p.displayName, assists: p.assists }));
-}
-
-function absentsOf(lineup: ProbableLineup | undefined): TeamSheet["absents"] {
-  return (lineup?.unavailable ?? []).map(({ player, reason }) => ({ name: player.displayName, reason, starts: player.starts }));
-}
 
 export async function getMatchPresentationData(
   match: MatchView,
@@ -167,29 +142,25 @@ export async function getMatchPresentationData(
     fixture?.played && fixture.homeScore != null && fixture.awayScore != null
       ? { home: fixture.homeScore, away: fixture.awayScore }
       : null;
-  const played = hasKickedOff(match) ? await getPlayedMatch(match) : null;
-  const report = buildMatchReport(official, played);
-  const moment = matchMoment(match, report !== null);
+  const ligue1Matches = await getLigue1SeasonMatches(seasonYear);
+  const played = competition === "ligue1" && hasKickedOff(match) ? findPlayed(match, ligue1Matches) : null;
+  const score = official ?? (played && { home: played.homeGoals, away: played.awayGoals });
+  const moment = matchMoment(match, score !== null);
   const kickedOff = moment.phase !== "before";
-  const finished = moment.phase === "after";
 
   // 1. Récupération concurrente de toutes les sources selon la compétition
   const [
     standings,
-    currentForm,
     upcomingMatches,
     customization,
-    ligue1Matches,
-    europaMatches,
     pressArticles,
+    frozenSnapshot,
   ] = await Promise.all([
     isEuropa ? getEuropaStandings() : getLigue1Standings(),
-    kickedOff ? null : getMatchForm(homeCanonical, awayCanonical, competition),
     getUpcomingMatches(10),
     getMatchCustomization(db, match.id).catch(() => null),
-    getSeasonMatches("fra.1", seasonYear),
-    getSeasonMatches("uefa.europa", seasonYear),
     getMatchPress(homeCanonical === "Marseille" ? awayCanonical : homeCanonical).catch(() => []),
+    isEuropa ? getFootballSnapshot("europa") : null,
   ]);
 
   // En Coupe, un club amateur reçoit souvent dans un autre stade que le sien.
@@ -199,38 +170,23 @@ export async function getMatchPresentationData(
       : getStadiumInfo(homeCanonical);
 
   // 2. Profils des équipes, calculés sur les matchs terminés avant le coup d'envoi
-  // Le match lui-même est écarté par son identifiant : les deux sources peuvent dater son coup d'envoi autrement.
-  const seasonMatches = (isEuropa ? europaMatches : ligue1Matches).filter((m) => m.id !== played?.id);
+  const seasonMatches = (isEuropa ? [] : ligue1Matches).filter((m) => m.id !== played?.id);
   const league = buildLeague(seasonMatches, kickoff);
   const homeProfile = buildTeamProfile(seasonMatches, homeCanonical, kickoff);
   const awayProfile = buildTeamProfile(seasonMatches, awayCanonical, kickoff);
-  const statsLeague = ESPN_LEAGUES[isEuropa ? "europa" : "ligue1"];
   const table = kickedOff
-    ? standingsAtKickoff(isEuropa ? buildLeague(leaguePhaseOf(seasonMatches), kickoff) : league, standings)
+    ? standingsAtKickoff(league, standings)
     : standings;
   const standingOf = (team: string) =>
     table.find((s) => resolveTeamName(s.clubName) === team || s.clubName.toLowerCase() === team.toLowerCase());
   const homeStanding = standingOf(homeCanonical);
   const awayStanding = standingOf(awayCanonical);
-  const homeForm = currentForm?.home ?? formAtKickoff(homeProfile, competition);
-  const awayForm = currentForm?.away ?? formAtKickoff(awayProfile, competition);
+  const homeForm = formAtKickoff(homeProfile);
+  const awayForm = formAtKickoff(awayProfile);
 
-  // Même compétition que l'affiche : l'OM aligne souvent un autre onze en Europe qu'en championnat.
-  const lastOf = ([last]: typeof homeProfile.matches): LastMatch | null =>
-    last ? { league: statsLeague, id: last.id, isHome: last.isHome } : null;
-  const [homeFormation, awayFormation, headToHead, lineups] = await Promise.all([
-    getUsualFormation(statsLeague, homeProfile.matches),
-    getUsualFormation(statsLeague, awayProfile.matches),
+  const [headToHead, lineups] = await Promise.all([
     isEuropa ? [] : getLigue1HeadToHead(homeCanonical, awayCanonical, kickoff, ligue1Matches),
-    getMatchLineups(match, { home: lastOf(homeProfile.matches), away: lastOf(awayProfile.matches) }, customization),
-  ]);
-
-  // Seules les feuilles de Ligue 1 sont archivées.
-  const absencesFor = (lineup: ProbableLineup | undefined, { team, matches }: typeof homeProfile) =>
-    competition === "ligue1" ? getSheetAbsences(lineup, team, matches.map((m) => m.id)) : null;
-  const [homeAbsences, awayAbsences] = await Promise.all([
-    absencesFor(lineups?.home, homeProfile),
-    absencesFor(lineups?.away, awayProfile),
+    getMatchLineups(match, customization),
   ]);
 
   // 3. Corrections du staff sur les textes (celles des compositions sont déjà appliquées)
@@ -256,53 +212,28 @@ export async function getMatchPresentationData(
   }
 
   // 5. Textes de l'avant-match
-  const coachOf = (
-    side: "home" | "away",
-    canonical: string,
-    formation: CoachProfile["formation"],
-  ): CoachProfile => ({
-    name:
-      (side === "home" ? overrides.homeCoach ?? match.home_coach : overrides.awayCoach ?? match.away_coach)?.trim() ||
-      null,
-    formation,
-    style: styleOf(league, canonical),
-  });
-  const homeCoach = coachOf("home", homeCanonical, homeFormation);
-  const awayCoach = coachOf("away", awayCanonical, awayFormation);
+  const homeCoach = (overrides.homeCoach ?? match.home_coach)?.trim() || null;
+  const awayCoach = (overrides.awayCoach ?? match.away_coach)?.trim() || null;
 
-  const other = isEuropa
-    ? { competition: "Ligue 1", matches: ligue1Matches }
-    : { competition: "Europa League", matches: europaMatches };
   const sheetOf = (
     profile: TeamSheet["profile"],
-    coach: CoachProfile,
+    coach: string | null,
     standing: StandingRow | undefined,
-    side: "home" | "away",
+    lineup: ProbableLineup,
   ): TeamSheet => ({
     profile,
-    coach: coach.name,
-    formation: coach.formation?.formation ?? null,
+    coach,
     // Pas de points en jeu en Coupe : les phrases sur l'écart au classement n'auraient pas de sens.
     standing: !isCup && standing ? { rank: standing.rank, points: standing.points } : null,
-    // Blessures et effectif sont ceux du jour : ils ne valent pas pour un match déjà joué.
-    squad: finished ? [] : squadOf(lineups?.[side]),
-    absents: finished && !customization?.customLineup?.[side] ? [] : absentsOf(lineups?.[side]),
-    shortRest: shortRestOf(profile.team, kickoff, [
-      { competition: "Ligue 1", matches: ligue1Matches },
-      { competition: "Europa League", matches: europaMatches },
-    ]),
-    otherGoals: {
-      competition: other.competition,
-      scorers: buildTeamProfile(other.matches, profile.team, kickoff).scorers,
-    },
+    absents: (lineup.unavailable ?? []).map((u) => u.player.displayName),
   });
 
   // Les forces du modèle sont réajustées après coup : une fois le match commencé, seule compte la prédiction
   // consignée au journal, montrée avec les pronos.
   const model = simulation.main && !kickedOff ? modelSummary(simulation.main) : null;
   const composed = composePreview({
-    home: sheetOf(homeProfile, homeCoach, homeStanding, "home"),
-    away: sheetOf(awayProfile, awayCoach, awayStanding, "away"),
+    home: sheetOf(homeProfile, homeCoach, homeStanding, lineups.home),
+    away: sheetOf(awayProfile, awayCoach, awayStanding, lineups.away),
     league,
     headToHead,
     competitionLabel: statsLabel,
@@ -322,6 +253,8 @@ export async function getMatchPresentationData(
   const paragraphs = overrides.paragraphs ?? composed.paragraphs;
   const editorialPreview: MatchEditorialPreview = {
     ...composed,
+    keyPlayer: null,
+    opponentKeyPlayer: null,
     ...textOverrides,
     readTimeMinutes: readTimeOf(paragraphs),
     dataThrough: [homeProfile.matches[0]?.date, awayProfile.matches[0]?.date].filter(Boolean).sort().pop() ?? null,
@@ -335,8 +268,10 @@ export async function getMatchPresentationData(
   return {
     ...moment,
     match,
-    report,
-    hasStatsAtKickoff: seasonMatches.length > 0,
+    score,
+    hasSeasonResults: seasonMatches.length > 0,
+    isTracked: isTracked(competition),
+    standingsFrozenAt: frozenSnapshot?.syncedAt ?? null,
     competition,
     competitionLabel,
     stage,
@@ -350,7 +285,6 @@ export async function getMatchPresentationData(
     homeCoach,
     awayCoach,
     lineups,
-    sheetAbsences: { home: homeAbsences, away: awayAbsences },
     editorialPreview,
     upcomingMatches,
     isNextMatch,

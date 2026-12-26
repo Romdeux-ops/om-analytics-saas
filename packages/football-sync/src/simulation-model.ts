@@ -1,10 +1,10 @@
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendPredictionLog, getPredictionLogFor, getSimulationParams, seasonCode, upsertSimulationParams, type Db, type PredictionLogEntry } from "@om/db";
+import { appendPredictionLog, getPredictionLogFor, getSimulationParams, seasonCode, upsertLigue1Season, upsertSimulationParams, type Db, type Ligue1SeasonMatch, type PredictionLogEntry } from "@om/db";
 import type { ModelParams } from "@om/match-model";
 import { BACKTEST_COMPONENTS, BACKTEST_HEADLINE, buildModelParams, hyperSignature, predictFixtureFromParams, seasonHyper } from "@om/match-model/fit";
 import { loadHistory } from "@om/match-model/history";
-import { fetchLigue1Season, type Ligue1SeasonMatch } from "./football-data";
+import { fetchLigue1Season } from "./football-data";
 
 export const SIMULATION_PARAMS_KEY = "ligue1";
 const OM = "Marseille";
@@ -199,6 +199,12 @@ export async function logPredictions(
  */
 export async function refreshSimulationModel(db: Db | null, token: string, seasonYear: number, force = false): Promise<boolean> {
   const season = await fetchLigue1Season(token, seasonYear);
+  if (db) {
+    // Le site en tire la forme et le classement au coup d'envoi. Un échec ne doit pas priver le journal de ses lignes.
+    await upsertLigue1Season(db, season).catch((error) =>
+      console.warn("⚠ résultats de la saison non enregistrés :", (error as Error).message),
+    );
+  }
   const played = season.filter((m) => m.played).length;
   const matchday = nextOmMatchday(season)?.matchday ?? null;
 

@@ -30,10 +30,6 @@ function toSimPlayer(p: RosterPlayer): SimPlayer {
     shortName: p.shortName,
     jersey: p.jersey,
     position: p.position,
-    seasonGoals: p.goals,
-    seasonAssists: p.assists,
-    seasonStarts: p.starts,
-    seasonAppearances: p.appearances,
   };
 }
 

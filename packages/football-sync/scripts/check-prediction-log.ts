@@ -7,13 +7,12 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendPredictionLog, getPredictionLog, type PredictionLogEntry } from "@om/db";
+import { appendPredictionLog, getPredictionLog, type Ligue1SeasonMatch, type PredictionLogEntry } from "@om/db";
 import { createTestDb } from "@om/db/testing";
 import type { ModelParams } from "@om/match-model";
 import { FROZEN_HYPER, SELECTED_HYPER, evaluateProspective, hyperSignature, seasonHyper, selectFinalPredictions, type ProspectiveRow } from "@om/match-model/fit";
 import { loadHistory } from "@om/match-model/history";
 import { REFERENCE_PARAMS } from "@om/match-model/reference-params";
-import type { Ligue1SeasonMatch } from "../src/football-data";
 import { LOG_WINDOW_DAYS, PredictionLogError, buildLogEntries, currentCodeCommit, fixturesToLog, logPredictions, paramsHash } from "../src/simulation-model";
 
 let failures = 0;
