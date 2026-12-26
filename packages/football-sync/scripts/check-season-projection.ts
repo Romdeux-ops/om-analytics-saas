@@ -30,7 +30,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const POINTS = [35, 27, 24, 23, 23, 23, 22, 22, 21, 20, 18, 17, 15, 14, 12, 11, 9, 7];
 const standings = (played = 14, om = 2, points: readonly number[] = POINTS): SnapshotStanding[] =>
   points.map((p, i) => ({
-    rank: i + 1, clubName: i + 1 === om ? "Marseille" : `Club ${String(i + 1).padStart(2, "0")}`, played, won: 0, drawn: 0, lost: 0,
+    rank: i + 1, clubName: i + 1 === om ? "Marseille" : `Club ${String(i + 1).padStart(2, "0")}`, played, won: Math.floor(p / 3), drawn: p % 3, lost: 0,
     goalsFor: 40 - i, goalsAgainst: 20 + i, points: p,
   }));
 
@@ -39,6 +39,10 @@ const paceError = learnPaceError(loadHistory(), "2627");
 const clubs: ProjectedClub[] = standings().map((r) => ({ club: r.clubName, rank: r.rank, points: r.points, played: r.played, goalDifference: r.goalsFor - r.goalsAgainst }));
 const base = projectTopPlaces({ clubs, places: 3, paceError });
 check("les probabilités des 18 clubs totalisent 3 places", Math.abs(Object.values(base).reduce((a, b) => a + b, 0) - 3) < 1e-9);
+const docked = (extra: Partial<ProjectedClub>) =>
+  projectTopPlaces({ clubs: clubs.map((c) => (c.club === "Marseille" ? { ...c, points: c.points - 1, ...extra } : c)), places: 3, paceError }).Marseille;
+const omEarned = clubs.find((c) => c.club === "Marseille")!.points;
+check("un point retiré coûte des chances, mais ne ralentit pas le rythme", docked({}) < docked({ earned: omEarned }) && docked({ earned: omEarned }) < base.Marseille);
 check("deux calculs identiques, et l'ordre reçu ne change rien", same(base, projectTopPlaces({ clubs: [...clubs].reverse(), places: 3, paceError })));
 check("plus de points, plus de chances", clubs.every((c, i) => i === 0 || c.points === clubs[i - 1].points || base[c.club] <= base[clubs[i - 1].club]));
 const [seedA, seedB] = [1, 2].map((seed) => projectTopPlaces({ clubs, places: 3, paceError, seed, draws: DRAWS }));
@@ -79,7 +83,7 @@ check("journée, matchs et zone Ligue des champions relus", first.matchday === 1
 check("classement inchangé : aucune ligne de plus", !(await publish(standings())) && (await count()) === 1);
 
 // Un seul match de la J15 joué, sans l'OM : la projection bouge quand même.
-const friday = standings().map((r) => (r.rank === 3 ? { ...r, played: 15, points: r.points + 3 } : r.rank === 18 ? { ...r, played: 15 } : r));
+const friday = standings().map((r) => (r.rank === 3 ? { ...r, played: 15, won: r.won + 1, points: r.points + 3 } : r.rank === 18 ? { ...r, played: 15 } : r));
 check("un résultat ailleurs suffit à publier, même quand l'OM ne joue pas", await publish(friday));
 const during = await read();
 check("la chance de l'OM baisse quand son poursuivant gagne", during.latest!.probabilities.Marseille < first.probabilities.Marseille);

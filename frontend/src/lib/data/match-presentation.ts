@@ -1,3 +1,4 @@
+import { pointAdjustmentsAt } from "@om/db/point-adjustments";
 import type { MatchView } from "@om/db";
 import type { SheetAbsence } from "@om/db/match-sheet";
 import { currentSeasonYear } from "@om/db/season";
@@ -206,7 +207,9 @@ export async function getMatchPresentationData(
   const awayProfile = buildTeamProfile(seasonMatches, awayCanonical, kickoff);
   const statsLeague = ESPN_LEAGUES[isEuropa ? "europa" : "ligue1"];
   const table = kickedOff
-    ? standingsAtKickoff(isEuropa ? buildLeague(leaguePhaseOf(seasonMatches), kickoff) : league, standings)
+    ? isEuropa
+      ? standingsAtKickoff(buildLeague(leaguePhaseOf(seasonMatches), kickoff), standings)
+      : standingsAtKickoff(league, standings, pointAdjustmentsAt(seasonYear, kickoff))
     : standings;
   const standingOf = (team: string) =>
     table.find((s) => resolveTeamName(s.clubName) === team || s.clubName.toLowerCase() === team.toLowerCase());

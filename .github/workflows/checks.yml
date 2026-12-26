@@ -48,6 +48,7 @@ jobs:
           bun run db:check-access
           bun run sheets:check
           bun run standings:check-zones
+          bun run standings:check-adjustments
           bun run data:check-audit
           bun run predictions:check-scoring
           bun run model:check-log

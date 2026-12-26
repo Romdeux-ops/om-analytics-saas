@@ -8,6 +8,7 @@
     "./schema": "./src/schema/index.ts",
     "./season": "./src/season.ts",
     "./prediction-points": "./src/prediction-points.ts",
+    "./point-adjustments": "./src/point-adjustments.ts",
     "./match-sheet": "./src/match-sheet.ts",
     "./testing": "./src/testing.ts"
   },

@@ -2,6 +2,7 @@
  * Classement et forme tels qu'ils étaient au coup d'envoi, recalculés sur les matchs déjà joués.
  * Fonctions pures : les profils viennent de `season-stats.ts`, arrêtés à la date du match.
  */
+import { applyPointAdjustments, type PointAdjustment } from "@om/db/point-adjustments";
 import type { CompetitionId } from "@/src/lib/types/competition";
 import type { StandingRow } from "@/src/lib/types/standing";
 import { tableOf, type SeasonMatch, type TeamProfile } from "@/src/lib/preview/season-stats";
@@ -25,17 +26,24 @@ export function leaguePhaseOf(matches: readonly SeasonMatch[]): SeasonMatch[] {
     });
 }
 
-/** @param today classement du jour : la zone (Europe, relégation) ne dépend que du rang. */
-export function standingsAtKickoff(league: readonly TeamProfile[], today: readonly StandingRow[]): StandingRow[] {
+/**
+ * @param today classement du jour : la zone (Europe, relégation) ne dépend que du rang.
+ * @param adjustments retraits de points en vigueur au coup d'envoi (Ligue 1).
+ */
+export function standingsAtKickoff(
+  league: readonly TeamProfile[],
+  today: readonly StandingRow[],
+  adjustments: readonly PointAdjustment[] = [],
+): StandingRow[] {
   const zones = new Map(today.map((row) => [row.rank, row.zone]));
   const profiles = new Map(league.map((p) => [p.team, p]));
-  return tableOf(league).map(({ team, rank }) => ({
+  const rows = tableOf(league).map(({ team, rank }) => ({
     ...profiles.get(team)!.overall,
     rank,
     clubName: team,
     isOm: isOmTeam(team),
-    zone: zones.get(rank),
   }));
+  return applyPointAdjustments(rows, adjustments).map((row) => ({ ...row, zone: zones.get(row.rank) }));
 }
 
 /** Même contenu que la forme du jour : cinq matchs en Ligue 1, tous les matchs en Europa League. */

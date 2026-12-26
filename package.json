@@ -35,6 +35,7 @@
     "sheets:archive": "bun run --cwd packages/football-sync sheets:archive",
     "sheets:report": "bun run --cwd packages/football-sync sheets:report",
     "sheets:check": "bun run --cwd packages/football-sync sheets:check",
+    "standings:check-adjustments": "bun run --cwd packages/football-sync standings:check-adjustments",
     "standings:check-zones": "bun run --cwd packages/football-sync standings:check-zones",
     "data:audit": "bun run --cwd packages/football-sync data:audit",
     "data:check-audit": "bun run --cwd packages/football-sync data:check-audit"

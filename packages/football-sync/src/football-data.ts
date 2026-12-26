@@ -1,4 +1,5 @@
 import type { SnapshotFixture, SnapshotStanding, SnapshotStandingZone } from "@om/db";
+import { applyPointAdjustments, pointAdjustmentsAt } from "@om/db/point-adjustments";
 import { toParisIso } from "./dates";
 import { canonicalTeamName } from "./teams";
 
@@ -99,7 +100,7 @@ export async function fetchLigue1(
   });
 
   const table = standings.find((s) => s.type === "TOTAL")?.table ?? [];
-  const rows: SnapshotStanding[] = table.map((row) => ({
+  const results = table.map((row) => ({
     rank: row.position,
     clubName: teamName(row.team),
     played: row.playedGames,
@@ -109,7 +110,10 @@ export async function fetchLigue1(
     goalsFor: row.goalsFor,
     goalsAgainst: row.goalsAgainst,
     points: row.points,
-    zone: ligue1Zone(row.position, table.length),
+  }));
+  const rows: SnapshotStanding[] = applyPointAdjustments(results, pointAdjustmentsAt(seasonYear, new Date())).map((row) => ({
+    ...row,
+    zone: ligue1Zone(row.rank, table.length),
   }));
 
   if (fixtures.length === 0 || rows.length === 0) {
