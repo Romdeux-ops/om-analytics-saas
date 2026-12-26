@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { formatSeason } from "@om/db/season";
+import { GuestGuide } from "@/src/components/home/GuestGuide";
 import { NextMatchCard } from "@/src/components/home/NextMatchCard";
 import { StandingsCard } from "@/src/components/home/StandingsCard";
 import { SimulationPanel } from "@/src/components/home/SimulationPanel";
@@ -20,6 +21,7 @@ export default function Home() {
         <div className="lg:col-span-8 lg:pr-10">
           <Suspense fallback={<CardSkeleton rows={4} className="min-h-[420px]" />}>
             <NextMatchCard />
+            <GuestGuide />
           </Suspense>
         </div>
         <div className="lg:col-span-4 lg:border-l lg:border-ink lg:pl-8">
@@ -44,7 +46,7 @@ export default function Home() {
       <footer className="mt-20 border-t-[6px] border-ink pt-4">
         <p className="display text-[clamp(3rem,12vw,11rem)] text-ink">Droit au but.</p>
         <div className="mt-4 flex flex-col justify-between gap-2 border-t border-ink pt-3 sm:flex-row">
-          <p className="label text-ink/60">OM Analytics — simulation sportive par IA</p>
+          <p className="label text-ink/60">OM Analytics — simulation par modèle statistique</p>
           <p className="label text-ink/60">Saison {formatSeason()} · Données football-data.org et ESPN</p>
         </div>
       </footer>

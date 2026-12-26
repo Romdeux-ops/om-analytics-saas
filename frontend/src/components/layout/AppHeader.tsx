@@ -77,7 +77,7 @@ export function AppHeader() {
                       window.location.reload();
                     }}
                     className="pressable label hidden h-9 items-center border border-dashed border-ink px-3 text-ink/60 hover:bg-ink hover:text-paper sm:inline-flex"
-                    title="Activer le mode Admin pour tester l'édition des compos et des textes IA"
+                    title="Activer le mode Admin pour tester l'édition des compos et des textes d'avant-match"
                   >
                     Accès admin
                   </button>

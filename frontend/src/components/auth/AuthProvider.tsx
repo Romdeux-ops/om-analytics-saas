@@ -12,6 +12,7 @@ import {
 import type { User } from "@supabase/supabase-js";
 import { useRouter } from "next/navigation";
 import { signOutAction } from "@/src/app/actions/auth";
+import { syncSessionHint } from "@/src/lib/auth/session-hint";
 import { createClient } from "@/src/lib/supabase/client";
 import { AuthModal } from "@/src/components/auth/AuthModal";
 import { useStadiumEntrance } from "@/src/components/entrance/StadiumEntrance";
@@ -116,6 +117,10 @@ export function AuthProvider({
       subscription.unsubscribe();
     };
   }, [supabase, fetchProfile, seeded]);
+
+  useEffect(() => {
+    if (!isLoading) syncSessionHint(user !== null);
+  }, [isLoading, user]);
 
   const openAuthModal = useCallback((intent: AuthIntent = "login") => {
     setModalIntent(intent);
