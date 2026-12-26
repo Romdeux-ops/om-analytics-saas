@@ -39,7 +39,16 @@ function keep(entry: FeedEntry, filter: FeedFilter): boolean {
   }
 }
 
-export function EventFeed({ entries, started }: { entries: FeedEntry[]; started: boolean }) {
+export function EventFeed({
+  entries,
+  started,
+  quiet,
+}: {
+  entries: FeedEntry[];
+  started: boolean;
+  /** Le but est annoncé ailleurs : le fil se complète sans être relu. */
+  quiet: boolean;
+}) {
   const [filter, setFilter] = useState<FeedFilter>("highlights");
   const visible = entries.filter((e) => keep(e, filter));
 
@@ -63,7 +72,7 @@ export function EventFeed({ entries, started }: { entries: FeedEntry[]; started:
         ))}
       </div>
 
-      <ol className="no-scrollbar relative mt-3 max-h-[75vh] overflow-y-auto" aria-live="polite" aria-relevant="additions">
+      <ol className="no-scrollbar relative mt-3 max-h-[75vh] overflow-y-auto" aria-live={quiet ? "off" : "polite"} aria-relevant="additions">
         <AnimatePresence initial={false}>
           {visible.map((entry) => (
             <motion.li
