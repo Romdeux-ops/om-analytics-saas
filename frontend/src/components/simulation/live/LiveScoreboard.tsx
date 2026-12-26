@@ -23,10 +23,12 @@ interface LiveScoreboardProps {
   clock: MatchClock;
   status: PlaybackStatus;
   flash: ScoreFlash | null;
+  /** Le but est annoncé ailleurs : le score change sans être relu. */
+  quiet: boolean;
   onSeek: (t: number) => void;
 }
 
-export function LiveScoreboard({ match, homeName, awayName, state, clock, status, flash, onSeek }: LiveScoreboardProps) {
+export function LiveScoreboard({ match, homeName, awayName, state, clock, status, flash, quiet, onSeek }: LiveScoreboardProps) {
   const { score } = state;
   const leader: Side | null = score.home > score.away ? "home" : score.away > score.home ? "away" : null;
   const live = status === "playing";
@@ -58,7 +60,7 @@ export function LiveScoreboard({ match, homeName, awayName, state, clock, status
 
       <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-3 px-3 py-6 md:gap-6 md:px-10 md:py-8">
         <TeamSide name={homeName} label="Domicile" align="right" state={state} side="home" />
-        <div className="flex items-center gap-2 pt-4 md:gap-3" aria-live="polite" aria-label={`Score ${score.home} à ${score.away}`}>
+        <div className="flex items-center gap-2 pt-4 md:gap-3" aria-live={quiet ? "off" : "polite"} aria-label={`Score ${score.home} à ${score.away}`}>
           <ScoreTile value={score.home} lead={leader === "home"} />
           <span className="display text-4xl text-paper/40">–</span>
           <ScoreTile value={score.away} lead={leader === "away"} />

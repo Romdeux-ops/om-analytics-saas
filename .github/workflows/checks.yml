@@ -56,7 +56,7 @@ jobs:
           bun run season:check-projection
           (cd packages/football-sync && bun scripts/check-squad-stats.ts)
 
-      - name: Contrôles — fraîcheur, avant-match, compositions, duel, page de match, course à l'Europe, calendrier, Fan Zone et Une
+      - name: Contrôles — fraîcheur, avant-match, compositions, duel, page de match, course à l'Europe, calendrier, Fan Zone, Une et animation de but
         working-directory: frontend
         run: |
           bun run scripts/check-freshness.ts
@@ -68,6 +68,7 @@ jobs:
           bun run scripts/check-calendar.ts
           bun run scripts/check-fan-zone.ts
           bun run scripts/check-guest-guide.ts
+          bun run scripts/check-goal-celebration.ts
 
       # Compilation seule (serveur et client), sans pré-rendu : les pages lisent la base au pré-rendu,
       # et la CI n'en a pas. Sans cache .next, /effectif échouait faute de DATABASE_URL.

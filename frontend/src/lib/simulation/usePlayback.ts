@@ -28,9 +28,12 @@ export function usePlayback({ duration, halfTimeAt, autoPlay = false, initialSpe
   const [status, setStatus] = useState<PlaybackStatus>(autoPlay ? "playing" : "idle");
   const [speed, setSpeed] = useState<PlaybackSpeed>(initialSpeed);
   const [halfTimeAuto, setHalfTimeAuto] = useState(false);
+  /** Lecture sans saut en cours et position d'où elle est partie ; renouvelée à chaque déplacement. */
+  const [run, setRun] = useState({ from: 0 });
 
   const clockRef = useRef(0);
   const speedRef = useRef<PlaybackSpeed>(initialSpeed);
+  const heldUntilRef = useRef(0);
 
   useEffect(() => {
     speedRef.current = speed;
@@ -46,6 +49,10 @@ export function usePlayback({ duration, halfTimeAt, autoPlay = false, initialSpe
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
+      if (now < heldUntilRef.current) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const before = clockRef.current;
       let next = before + dt * speedRef.current;
 
@@ -88,6 +95,7 @@ export function usePlayback({ duration, halfTimeAt, autoPlay = false, initialSpe
       const target = Math.min(duration, Math.max(0, t));
       clockRef.current = target;
       setClock(target);
+      setRun({ from: target });
       return target;
     },
     [duration],
@@ -107,6 +115,15 @@ export function usePlayback({ duration, halfTimeAt, autoPlay = false, initialSpe
     if (status === "playing") pause();
     else play();
   }, [status, pause, play]);
+
+  /** Retient l'horloge pendant une durée réelle, sans changer l'état de lecture ni bloquer les commandes. */
+  const hold = useCallback((ms: number) => {
+    heldUntilRef.current = performance.now() + ms;
+  }, []);
+
+  const release = useCallback(() => {
+    heldUntilRef.current = 0;
+  }, []);
 
   const skipToHalfTime = useCallback(() => {
     seek(halfTimeAt);
@@ -130,6 +147,7 @@ export function usePlayback({ duration, halfTimeAt, autoPlay = false, initialSpe
     halfTimeAt,
     status,
     speed,
+    run,
     started: status !== "idle",
     setSpeed,
     play,
@@ -139,6 +157,8 @@ export function usePlayback({ duration, halfTimeAt, autoPlay = false, initialSpe
     skipToHalfTime,
     skipToEnd,
     restart,
+    hold,
+    release,
   };
 }
 

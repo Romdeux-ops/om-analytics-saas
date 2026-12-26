@@ -22,6 +22,7 @@ import { cn } from "@/src/lib/ui/cn";
 import { LineupPitch } from "@/src/components/simulation/LineupPitch";
 import { EventFeed, type FeedEntry } from "./EventFeed";
 import { FullTimeSummary } from "./FullTimeSummary";
+import { GoalCelebration } from "./GoalCelebration";
 import { LiveRatings } from "./LiveRatings";
 import { LiveScoreboard, type ScoreFlash } from "./LiveScoreboard";
 import { LiveStandings } from "./LiveStandings";
@@ -32,6 +33,7 @@ import { Multiplex, MultiplexFeed, type MultiplexCard, type MultiplexFeedEntry }
 import { PlaybackControls } from "./PlaybackControls";
 import { areOfficial } from "@/src/lib/lineup/origin";
 import { SectionTitle, sideTones, teamCode } from "./shared";
+import { useGoalCelebration } from "./useGoalCelebration";
 import { WhyProbability } from "./WhyProbability";
 import { WinProbabilityBar } from "./WinProbabilityBar";
 
@@ -42,7 +44,7 @@ export interface LivePlayerSummary {
 }
 
 interface LiveSimulationViewProps {
-  data: MatchPresentationData;
+  data: Pick<MatchPresentationData, "match" | "homeStanding" | "awayStanding" | "standings" | "simulation" | "competitionLabel" | "stage">;
   lineups: MatchLineups | null;
 }
 
@@ -198,6 +200,9 @@ function LiveMatch({
     };
   }, [match, t, status, flashWindow, homeName, awayName]);
 
+  // But de l'OM à vitesse normale : le tifo remplace le bandeau.
+  const { celebration, close, covers } = useGoalCelebration(match, playback, flash?.event);
+
   const multiplexCards = useMemo<MultiplexCard[]>(
     () =>
       multiplex.map((mx) => ({
@@ -308,9 +313,11 @@ function LiveMatch({
         state={state}
         clock={clock}
         status={status}
-        flash={flash}
+        flash={flash && !covers(flash.event) ? flash : null}
+        quiet={celebration !== null}
         onSeek={playback.seek}
       />
+      <GoalCelebration celebration={celebration} onClose={close} />
 
       <div className="space-y-2">
         <PlaybackControls
@@ -466,7 +473,7 @@ function LiveMatch({
 
         <div className={cn(section("feed"), "lg:col-span-4 lg:pl-8")}>
           <div className="lg:sticky lg:top-4">
-            <EventFeed entries={feed} started={started} />
+            <EventFeed entries={feed} started={started} quiet={celebration !== null} />
           </div>
         </div>
       </div>
