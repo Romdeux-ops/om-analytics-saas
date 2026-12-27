@@ -1,8 +1,11 @@
 /**
  * Remplacements simulés : quand, qui sort, qui entre.
  *
- * Tout ce qui suit est CHOISI, pas mesuré : aucune de nos sources ne donne à la fois la minute, le poste
- * et le score au moment d'un changement. Ces règles n'agissent ni sur le score ni sur les probabilités.
+ * Une `SubstitutionPolicy` décide pour une équipe. Ce fichier contient le contrat, les règles du jeu et la
+ * politique GÉNÉRALE, celle de toute équipe dont on n'a pas étudié les habitudes. Une équipe étudiée a la
+ * sienne dans `habits/`. Aucune n'agit sur le score ni sur les probabilités.
+ *
+ * Les règles générales sont CHOISIES, pas mesurées :
  *   - un joueur entré en jeu ne ressort pas ;
  *   - poste pour poste tant que le score ne commande rien ;
  *   - à partir de `SCORE_MATTERS_FROM`, l'équipe menée peut avancer d'une ligne (un milieu pour un
@@ -11,6 +14,13 @@
  */
 import type { Rng } from "./rng";
 import type { SimPlayer } from "./types";
+
+/**
+ * Ligue 1 (LFP, 2025-26, titre des remplacements), Europa League (UEFA, 2026/27, article 56), Coupe de France :
+ * cinq changements en trois arrêts de jeu au plus, la mi-temps ne comptant pas comme un arrêt.
+ */
+export const MAX_CHANGES = 5;
+export const MAX_WINDOWS = 3;
 
 type Line = Exclude<SimPlayer["position"], "GK">;
 /** 1 = l'équipe avance d'une ligne, -1 = elle recule, 0 = poste pour poste. */
@@ -52,11 +62,34 @@ export interface SubstitutionContext {
 
 const isOutfield = (p: SimPlayer): p is SimPlayer & { position: Line } => p.position !== "GK";
 
+export interface Substitution {
+  out: SimPlayer;
+  incoming: SimPlayer;
+}
+
+/** Tirage propre à une équipe et à un match : une politique peut y garder ce qu'elle a déjà fait. */
+export interface SubstitutionPolicy {
+  /** Minutes où l'entraîneur regarde son banc, dans l'ordre (46 : mi-temps, 92 : 90+2). Une minute peut revenir. */
+  minutes: readonly number[];
+  /** Changements décidés à cette minute, souvent aucun. Appelée une fois par minute annoncée. */
+  decide(context: SubstitutionContext): Substitution[];
+}
+
+export function generalPolicy(rng: Rng, benchSize: number): SubstitutionPolicy {
+  return {
+    minutes: planSubstitutions(rng, benchSize),
+    decide(context) {
+      const change = chooseSubstitution(rng, context);
+      return change ? [change] : [];
+    },
+  };
+}
+
 /** Un changement, ou null si aucun joueur ne peut sortir ou entrer. */
 export function chooseSubstitution(
   rng: Rng,
   { onPitch, bench, enteredIds, minute, lead }: SubstitutionContext,
-): { out: SimPlayer; incoming: SimPlayer } | null {
+): Substitution | null {
   const wanted: Shift = minute < SCORE_MATTERS_FROM || lead === 0 ? 0 : lead < 0 ? 1 : -1;
   const outfield = onPitch.filter(isOutfield);
   const reserves = bench.filter(isOutfield);

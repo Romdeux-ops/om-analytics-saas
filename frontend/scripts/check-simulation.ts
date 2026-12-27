@@ -6,13 +6,19 @@ import { EXPLANATION_FACTORS, explainPrediction, gridMeans, gridOutcome } from "
 import { REFERENCE_PARAMS } from "@om/match-model/reference-params";
 import { DEFAULT_ENGINE, ENGINES, runSimulation, buildSimTeam, syncedTime } from "@/src/lib/simulation";
 import { liveContextOf, liveStateFromEvents, winProbabilityAt } from "@/src/lib/simulation/engines/dixon-coles";
+import { estimateHabits, type StudiedMatch } from "@/src/lib/simulation/habits/estimate";
+import { habitsFor } from "@/src/lib/simulation/habits";
+import { openingProbability } from "@/src/lib/simulation/habits/model";
+import { habitPolicy } from "@/src/lib/simulation/habits/policy";
+import { readStudiedMatch, type EspnSummary } from "@/src/lib/simulation/habits/read-match";
+import { replay } from "@/src/lib/simulation/habits/replay";
 import { explainWin, explanationSentence } from "@/src/lib/simulation/explanation";
 import { liveOutcome } from "@/src/lib/simulation/live";
 import { buildModelInput, buildSimulationModelData } from "@/src/lib/simulation/model-input";
 import { applyLiveResults } from "@/src/lib/simulation/standings";
 import { buildMultiplexFixtures } from "@/src/lib/simulation/matchday";
 import { Rng } from "@/src/lib/simulation/rng";
-import { chooseSubstitution, MIN_ON_PITCH, SCORE_MATTERS_FROM } from "@/src/lib/simulation/substitutions";
+import { chooseSubstitution, MAX_CHANGES, MAX_WINDOWS, MIN_ON_PITCH, SCORE_MATTERS_FROM } from "@/src/lib/simulation/substitutions";
 import { isSwinging, lastTurningPoint, stateAt, sweptZones, swingsAt } from "@/src/lib/simulation/timeline";
 import type { SimPlayer, SimulatedMatch } from "@/src/lib/simulation";
 import type { StandingRow } from "@/src/lib/types/standing";
@@ -351,7 +357,7 @@ check("un match simulé en moins de 20 ms (navigateur : 1 + 8 matchs)", msPerMat
   );
 }
 
-// 12. Remplacements. Règles choisies, faute de données : on contrôle qu'elles sont suivies, pas qu'elles sont réalistes.
+// 12. Remplacements, règles générales. Choisies, faute de données : on contrôle qu'elles sont suivies, pas qu'elles sont réalistes.
 {
   const LINES = ["DEF", "MID", "FWD"] as const;
   const rank = (p: SimPlayer) => LINES.indexOf(p.position as (typeof LINES)[number]);
@@ -424,7 +430,115 @@ check("un match simulé en moins de 20 ms (navigateur : 1 + 8 matchs)", msPerMat
   check("remplacements sans effet sur les buts, les cartons ni les probabilités, à graine égale (300 graines)", moved === 0);
 }
 
-// 13. « Pourquoi 45 % ? » : les parts s'additionnent jusqu'à la prédiction, sur toutes les affiches possibles.
+// 13. Remplacements d'une équipe étudiée. On contrôle le mécanisme : les tendances elles-mêmes sont comparées aux
+// vrais matchs par `scripts/study-substitutions.ts`, et changent à chaque nouvelle étude.
+{
+  const habits = habitsFor("Marseille")!;
+  check("habitudes : trouvées pour l'OM, avec ou sans nom d'entraîneur, accents et casse indifférents", !!habits && habitsFor("Marseille", habits.coach.toUpperCase()) === habits && habitsFor("Marseille", null) === habits);
+  check("habitudes : un autre entraîneur ou un autre club revient aux règles générales", habitsFor("Marseille", "Un Autre") === undefined && habitsFor("Brest") === undefined);
+
+  // Un onze et un banc composés de vrais joueurs étudiés, plus deux recrues que l'étude ne connaît pas.
+  const POSITION = { CB: "DEF", FB: "DEF", CM: "MID", AM: "FWD", ST: "FWD" } as const;
+  const wanted = { CB: 2, FB: 2, CM: 2, AM: 3, ST: 1 };
+  const toPlayer = ([id, p]: [string, (typeof habits.players)[string]]): SimPlayer => ({ id, name: p.name, shortName: p.name, jersey: null, position: POSITION[p.role], seasonGoals: 0, seasonAssists: 0 });
+  const known = Object.entries(habits.players);
+  const eleven = Object.entries(wanted).flatMap(([role, n]) => known.filter(([, p]) => p.role === role).slice(0, n).map(toPlayer));
+  const recruit = (id: string, position: SimPlayer["position"]): SimPlayer => ({ ...squad(id)[0], id, position });
+  const starters = [recruit("gardien", "GK"), ...eleven];
+  const bench = [recruit("gardien-2", "GK"), ...known.map(toPlayer).filter((p) => !eleven.some((e) => e.id === p.id)).slice(0, 6), recruit("recrue-1", "MID"), recruit("recrue-2", "FWD")];
+  const studied = { ...calibratedInput, home: { ...calibratedInput.home, starters, bench, habits } };
+
+  const problems = { count: 0, windows: 0, bench: 0, again: 0, keeper: 0 };
+  const lists = new Set<string>();
+  const entrants = new Set<string>();
+  const RUNS = 2000;
+  for (let seed = 1; seed <= RUNS; seed++) {
+    const changes = runSimulation(studied, seed).events.filter((e) => e.type === "substitution" && e.team === "home");
+    const entered = new Set<string>();
+    for (const e of changes) {
+      if (!bench.some((p) => p.id === e.playerId) || entered.has(e.playerId!)) problems.bench += 1;
+      if (entered.has(e.secondaryPlayerId!)) problems.again += 1;
+      if (e.playerId!.startsWith("gardien") || e.secondaryPlayerId!.startsWith("gardien")) problems.keeper += 1;
+      entered.add(e.playerId!);
+      entrants.add(e.playerId!);
+    }
+    if (changes.length > MAX_CHANGES) problems.count += 1;
+    if (new Set(changes.filter((e) => e.minute !== 46).map((e) => e.t)).size > MAX_WINDOWS) problems.windows += 1;
+    const stops = [...new Set(changes.map((e) => e.minute + (e.addedTime ?? 0)))];
+    if (stops.some((m, i) => i > 0 && m - stops[i - 1] < habits.timing.minGap.minutes)) problems.windows += 1;
+    lists.add(changes.map((e) => `${e.minute}:${e.secondaryPlayerId}>${e.playerId}`).join());
+  }
+  check(`habitudes : ${MAX_CHANGES} changements et ${MAX_WINDOWS} arrêts de jeu au plus, mi-temps non comprise, jamais coup sur coup (${RUNS} graines)`, problems.count + problems.windows === 0);
+  check("habitudes : seuls des joueurs du banc entrent, une fois, et ne ressortent pas ; jamais de gardien", problems.bench + problems.again + problems.keeper === 0, JSON.stringify(problems));
+  check("habitudes : les changements varient d'une simulation à l'autre", lists.size > 0.95 * RUNS, `${lists.size} listes différentes`);
+  check("habitudes : tout le banc de champ peut entrer, recrues inconnues de l'étude comprises", entrants.size === bench.length - 1);
+
+  const strangers = { ...studied, home: { ...studied.home, starters: squad("X").slice(0, 11), bench: squad("X").slice(11) } };
+  let strangersPlayed = 0;
+  let movedByHabits = 0;
+  const skeleton = (m: SimulatedMatch) => JSON.stringify([m.events.filter((e) => e.type !== "substitution").map((e) => [e.t, e.type, e.team, e.xg]), m.frames]);
+  for (let seed = 1; seed <= 300; seed++) {
+    strangersPlayed += runSimulation(strangers, seed).events.filter((e) => e.type === "substitution" && e.team === "home").length;
+    if (skeleton(runSimulation(studied, seed)) !== skeleton(runSimulation({ ...studied, home: { ...studied.home, habits: undefined } }, seed))) movedByHabits += 1;
+  }
+  check("habitudes : aucun habitué disponible, l'équipe fait quand même ses changements", strangersPlayed / 300 > 2, `${(strangersPlayed / 300).toFixed(1)} par match`);
+  check("habitudes sans effet sur les buts, les cartons ni les probabilités, à graine égale (300 graines)", movedByHabits === 0);
+
+  const rates = (["trailing", "level", "leading", "leadingWide"] as const).flatMap((_, lead) =>
+    Array.from({ length: 47 }, (_, i) => openingProbability(habits.timing, { minute: 46 + i, lead: lead - 1, isHome: true, windowsUsed: 0 })));
+  check("habitudes : fichier de l'OM cohérent (probabilités entre 0 et 1, au moins 5 matchs)", habits.matches >= 5 && rates.every((r) => r > 0 && r < 1));
+
+  // Étude, sur des matchs inventés : le sortant et l'entrant sont toujours les mêmes.
+  const team = squad("E");
+  const invented = (n: number): StudiedMatch[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: String(i), date: `2000-01-${String(i + 1).padStart(2, "0")}`, competition: "test", opponent: "test", isHome: i % 2 === 0, restDays: null,
+      starters: team.slice(0, 11).map((p) => ({ ...p, startedAs: p.position === "DEF" ? "CB" : p.position === "MID" ? "CM" : "ST" })), bench: team.slice(11), goals: [{ minute: 10, own: false }],
+      changes: [{ minute: 60, lead: -1, out: "E8", in: "E14", injury: false }],
+    }));
+  const [once, often] = [invented(1), invented(12)].map((m) => estimateHabits({ club: "test", coach: "test" }, m));
+  check(
+    "étude : un seul cas reste proche de la moyenne, douze cas font une habitude",
+    once.players.E8.leaves.index < 1.4 && often.players.E8.leaves.index > 1.4 && once.pairs.length === 0 && often.pairs[0]?.cases === 12,
+    `${once.players.E8.leaves.index.toFixed(2)} puis ${often.players.E8.leaves.index.toFixed(2)}`,
+  );
+  const scored = invented(1)[0];
+  const minutesAt = (own: boolean) => {
+    const eager = { ...habits, timing: { ...habits.timing, byScore: { ...habits.timing.byScore, trailing: { before70: { index: 4, cases: 0 }, from70: { index: 1, cases: 0 } } } } };
+    const firsts = Array.from({ length: 1000 }, (_, seed) => replay({ ...scored, goals: [{ minute: 10, own }] }, (rng) => habitPolicy(eager, true, rng), seed)[0]?.minute ?? 92);
+    return firsts.reduce((a, b) => a + b, 0) / firsts.length;
+  };
+  check("habitudes : le score du moment avance ou retarde bien les changements", minutesAt(false) + 3 < minutesAt(true), `${minutesAt(false).toFixed(0)}e menée, ${minutesAt(true).toFixed(0)}e devant`);
+
+  // Lecture d'un résumé inventé : mi-temps, temps additionnel, blessure, score au moment du changement.
+  const entry = (id: number, starter: boolean, place: string, subbedIn = false) => ({ starter, subbedIn, athlete: { id: String(id), displayName: `J${id}` }, position: { abbreviation: place } });
+  const places = ["G", "LB", "CD-L", "CD-R", "RB", "LM", "RM", "AM-L", "AM", "AM-R", "F"];
+  const side = (homeAway: "home" | "away", from: number, entered: number) => ({
+    homeAway, formation: "4-2-3-1", team: { id: homeAway, displayName: homeAway },
+    roster: [...places.map((p, i) => entry(from + i, true, p)), ...[11, 12, 13].map((i) => entry(from + i, false, "SUB", i - 11 < entered))],
+  });
+  const sub = (display: string, period: number, incoming: number, out: number, text = "") => ({ type: { type: "substitution" }, text, clock: { displayValue: display }, period: { number: period }, team: { id: "home" }, participants: [{ athlete: { id: String(incoming) } }, { athlete: { id: String(out) } }] });
+  const goal = (display: string, period: number, team: string) => ({ type: { type: "goal" }, scoringPlay: true, clock: { displayValue: display }, period: { number: period }, team: { id: team } });
+  const summary: EspnSummary = {
+    rosters: [side("home", 100, 3), side("away", 200, 0)],
+    keyEvents: [goal("12'", 1, "away"), sub("45'", 2, 111, 101, "X replaces Y because of an injury."), goal("60'", 2, "home"), sub("60'", 2, 112, 107), goal("88'", 2, "home"), sub("90'+2'", 2, 113, 110)],
+  };
+  const header = { id: "1", date: "2000-01-01", competition: "test", restDays: null };
+  const read = readStudiedMatch(header, summary, "home", new Map());
+  check(
+    "étude : minutes, score, blessure et rôles lus dans un résumé",
+    JSON.stringify(read.changes.map((c) => [c.minute, c.lead, c.injury])) === "[[46,-1,true],[60,0,false],[92,1,false]]" && read.starters.map((p) => p.startedAs ?? "G").sort().join() === "AM,AM,AM,CB,CB,CM,CM,FB,FB,G,ST",
+  );
+  let refused = false;
+  try {
+    readStudiedMatch(header, { ...summary, keyEvents: summary.keyEvents!.slice(0, 3) }, "home", new Map());
+  } catch {
+    refused = true;
+  }
+  check("étude : une feuille qui contredit la liste des changements est refusée", refused);
+}
+
+// 14. « Pourquoi 45 % ? » : les parts s'additionnent jusqu'à la prédiction, sur toutes les affiches possibles.
 {
   const clubs = Object.keys(params.teams);
   let sumError = 0;
@@ -475,7 +589,7 @@ check("un match simulé en moins de 20 ms (navigateur : 1 + 8 matchs)", msPerMat
   );
 }
 
-// 14. La règle qui bascule : avant / après un but ou un carton rouge, jamais après un but refusé.
+// 15. La règle qui bascule : avant / après un but ou un carton rouge, jamais après un but refusé.
 {
   let wrongDirection = 0;
   let wrongMoment = 0;
