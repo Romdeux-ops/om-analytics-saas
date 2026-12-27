@@ -208,271 +208,199 @@
   }
  },
  "leavesByRole": {
-  "overall": {
-   "CB": {
-    "index": 0.492,
-    "cases": 6
-   },
-   "FB": {
-    "index": 0.571,
-    "cases": 9
-   },
-   "CM": {
-    "index": 1.277,
-    "cases": 27
-   },
-   "AM": {
-    "index": 1.396,
-    "cases": 29
-   },
-   "ST": {
-    "index": 1.297,
-    "cases": 12
-   }
+  "CB": {
+   "index": 0.468,
+   "cases": 6
   },
-  "byScore": {
-   "trailing": {
-    "CB": {
-     "index": 0.854,
-     "cases": 2
-    },
-    "FB": {
-     "index": 1.259,
-     "cases": 5
-    },
-    "CM": {
-     "index": 1.018,
-     "cases": 6
-    },
-    "AM": {
-     "index": 0.823,
-     "cases": 7
-    },
-    "ST": {
-     "index": 1.047,
-     "cases": 5
-    }
-   },
-   "level": {
-    "CB": {
-     "index": 1.074,
-     "cases": 2
-    },
-    "FB": {
-     "index": 0.958,
-     "cases": 2
-    },
-    "CM": {
-     "index": 0.77,
-     "cases": 4
-    },
-    "AM": {
-     "index": 1.328,
-     "cases": 8
-    },
-    "ST": {
-     "index": 0.87,
-     "cases": 1
-    }
-   },
-   "leading": {
-    "CB": {
-     "index": 0.616,
-     "cases": 0
-    },
-    "FB": {
-     "index": 0.73,
-     "cases": 1
-    },
-    "CM": {
-     "index": 0.983,
-     "cases": 5
-    },
-    "AM": {
-     "index": 1.306,
-     "cases": 7
-    },
-    "ST": {
-     "index": 1.365,
-     "cases": 3
-    }
-   },
-   "leadingWide": {
-    "CB": {
-     "index": 0.945,
-     "cases": 2
-    },
-    "FB": {
-     "index": 0.62,
-     "cases": 1
-    },
-    "CM": {
-     "index": 1.492,
-     "cases": 12
-    },
-    "AM": {
-     "index": 0.928,
-     "cases": 7
-    },
-    "ST": {
-     "index": 1.011,
-     "cases": 3
-    }
-   }
+  "FB": {
+   "index": 0.536,
+   "cases": 9
+  },
+  "CM": {
+   "index": 1.322,
+   "cases": 27
+  },
+  "AM": {
+   "index": 1.455,
+   "cases": 29
+  },
+  "ST": {
+   "index": 1.243,
+   "cases": 12
   }
  },
  "entersByRole": {
   "CB": {
-   "index": 1.633,
+   "index": 1.519,
    "cases": 10
   },
   "FB": {
-   "index": 0.601,
+   "index": 0.587,
    "cases": 18
   },
   "CM": {
-   "index": 1.269,
+   "index": 1.365,
    "cases": 15
   },
   "AM": {
-   "index": 1.183,
+   "index": 1.223,
    "cases": 36
   },
   "ST": {
-   "index": 0.785,
+   "index": 0.737,
    "cases": 14
   }
  },
  "moves": {
   "overall": {
    "sameRole": {
-    "index": 2.507,
+    "index": 2.641,
     "cases": 58
    },
    "sameLine": {
-    "index": 0.752,
+    "index": 0.596,
     "cases": 4
    },
    "forward": {
-    "index": 0.982,
+    "index": 1.133,
     "cases": 14
    },
    "back": {
-    "index": 0.785,
+    "index": 1.056,
     "cases": 13
    },
    "centreBack": {
-    "index": 0.235,
+    "index": 0.327,
     "cases": 3
    },
    "openDefence": {
-    "index": 0.151,
+    "index": 0.154,
     "cases": 1
+   },
+   "strikerBack": {
+    "index": 0.136,
+    "cases": 0
    }
   },
   "byScore": {
    "trailing": {
     "sameRole": {
-     "index": 1.412,
+     "index": 1.594,
      "cases": 19
     },
     "sameLine": {
-     "index": 1.772,
+     "index": 1.402,
      "cases": 3
     },
     "forward": {
-     "index": 0.929,
+     "index": 1.095,
      "cases": 3
     },
     "back": {
-     "index": 0.66,
+     "index": 1.038,
      "cases": 3
     },
     "centreBack": {
-     "index": 0.377,
+     "index": 0.549,
      "cases": 1
     },
     "openDefence": {
-     "index": 0.692,
+     "index": 0.708,
+     "cases": 0
+    },
+    "strikerBack": {
+     "index": 0.32,
      "cases": 0
     }
    },
    "level": {
     "sameRole": {
-     "index": 1.429,
+     "index": 1.458,
      "cases": 15
     },
     "sameLine": {
-     "index": 0.592,
+     "index": 0.662,
      "cases": 0
     },
     "forward": {
-     "index": 1.789,
+     "index": 1.794,
      "cases": 3
     },
     "back": {
-     "index": 0.838,
+     "index": 0.804,
      "cases": 1
     },
     "centreBack": {
-     "index": 0.652,
+     "index": 0.612,
      "cases": 0
     },
     "openDefence": {
-     "index": 0.536,
+     "index": 0.528,
+     "cases": 0
+    },
+    "strikerBack": {
+     "index": 0.972,
      "cases": 0
     }
    },
    "leading": {
     "sameRole": {
-     "index": 1.786,
+     "index": 1.778,
      "cases": 12
     },
     "sameLine": {
-     "index": 0.703,
+     "index": 0.731,
      "cases": 0
     },
     "forward": {
-     "index": 0.76,
+     "index": 0.793,
      "cases": 3
     },
     "back": {
-     "index": 1.316,
+     "index": 1.343,
      "cases": 4
     },
     "centreBack": {
-     "index": 0.685,
+     "index": 0.692,
      "cases": 0
     },
     "openDefence": {
-     "index": 0.606,
+     "index": 0.605,
+     "cases": 0
+    },
+    "strikerBack": {
+     "index": 0.917,
      "cases": 0
     }
    },
    "leadingWide": {
     "sameRole": {
-     "index": 0.78,
+     "index": 0.79,
      "cases": 12
     },
     "sameLine": {
-     "index": 0.715,
+     "index": 0.841,
      "cases": 1
     },
     "forward": {
-     "index": 0.669,
+     "index": 0.686,
      "cases": 5
     },
     "back": {
-     "index": 1.089,
+     "index": 1.04,
      "cases": 5
     },
     "centreBack": {
-     "index": 1.561,
+     "index": 1.516,
      "cases": 2
     },
     "openDefence": {
-     "index": 1.324,
+     "index": 1.328,
      "cases": 1
+    },
+    "strikerBack": {
+     "index": 0.937,
+     "cases": 0
     }
    }
   }
@@ -482,11 +410,25 @@
    "name": "G. Kondogbia",
    "role": "CM",
    "leaves": {
-    "index": 1.767,
+    "index": 1.713,
     "cases": 5
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.958,
+     "cases": 1
+    },
+    "level": {
+     "index": 1.12,
+     "cases": 1
+    },
+    "ahead": {
+     "index": 1.635,
+     "cases": 3
+    }
+   },
    "enters": {
-    "index": 0.446,
+    "index": 0.447,
     "cases": 5
    }
   },
@@ -494,11 +436,25 @@
    "name": "Emerson",
    "role": "FB",
    "leaves": {
-    "index": 1.022,
+    "index": 1.002,
     "cases": 3
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1.389,
+     "cases": 3
+    },
+    "level": {
+     "index": 0.938,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 0.674,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 1.336,
+    "index": 1.308,
     "cases": 2
    }
   },
@@ -506,11 +462,25 @@
    "name": "P. Højbjerg",
    "role": "CM",
    "leaves": {
-    "index": 0.324,
+    "index": 0.402,
     "cases": 2
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.653,
+     "cases": 0
+    },
+    "level": {
+     "index": 0.821,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 0.928,
+     "cases": 2
+    }
+   },
    "enters": {
-    "index": 1.466,
+    "index": 1.529,
     "cases": 1
    }
   },
@@ -518,11 +488,25 @@
    "name": "N. Maupay",
    "role": "ST",
    "leaves": {
-    "index": 1.565,
+    "index": 1.452,
     "cases": 4
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1.452,
+     "cases": 4
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 1.286,
+    "index": 1.362,
     "cases": 11
    }
   },
@@ -530,11 +514,25 @@
    "name": "U. Garcia",
    "role": "FB",
    "leaves": {
-    "index": 1.14,
+    "index": 1.104,
     "cases": 3
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1.135,
+     "cases": 1
+    },
+    "level": {
+     "index": 1.003,
+     "cases": 1
+    },
+    "ahead": {
+     "index": 0.966,
+     "cases": 1
+    }
+   },
    "enters": {
-    "index": 0.689,
+    "index": 0.707,
     "cases": 6
    }
   },
@@ -545,8 +543,22 @@
     "index": 0.953,
     "cases": 0
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.953,
+     "cases": 0
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 1.105,
+    "index": 1.039,
     "cases": 3
    }
   },
@@ -554,11 +566,25 @@
    "name": "A. Harit",
    "role": "AM",
    "leaves": {
-    "index": 1.326,
+    "index": 1.293,
     "cases": 11
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.407,
+     "cases": 0
+    },
+    "level": {
+     "index": 1.357,
+     "cases": 4
+    },
+    "ahead": {
+     "index": 1.527,
+     "cases": 7
+    }
+   },
    "enters": {
-    "index": 1.456,
+    "index": 1.48,
     "cases": 2
    }
   },
@@ -566,11 +592,25 @@
    "name": "N. Aguerd",
    "role": "CB",
    "leaves": {
-    "index": 1.159,
+    "index": 1.117,
     "cases": 5
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1.128,
+     "cases": 2
+    },
+    "level": {
+     "index": 1.263,
+     "cases": 2
+    },
+    "ahead": {
+     "index": 0.724,
+     "cases": 1
+    }
+   },
    "enters": {
-    "index": 2.712,
+    "index": 2.641,
     "cases": 4
    }
   },
@@ -578,8 +618,22 @@
    "name": "A. Gomes",
    "role": "AM",
    "leaves": {
-    "index": 1.379,
+    "index": 1.332,
     "cases": 8
+   },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1.428,
+     "cases": 4
+    },
+    "level": {
+     "index": 0.845,
+     "cases": 1
+    },
+    "ahead": {
+     "index": 1.059,
+     "cases": 3
+    }
    },
    "enters": {
     "index": 1.439,
@@ -590,11 +644,25 @@
    "name": "A. Gouiri",
    "role": "ST",
    "leaves": {
-    "index": 0.731,
+    "index": 0.79,
     "cases": 8
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.687,
+     "cases": 1
+    },
+    "level": {
+     "index": 0.877,
+     "cases": 1
+    },
+    "ahead": {
+     "index": 1.226,
+     "cases": 6
+    }
+   },
    "enters": {
-    "index": 1.348,
+    "index": 1.159,
     "cases": 2
    }
   },
@@ -602,11 +670,25 @@
    "name": "T. Weah",
    "role": "FB",
    "leaves": {
-    "index": 0.624,
+    "index": 0.678,
     "cases": 2
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.708,
+     "cases": 0
+    },
+    "level": {
+     "index": 1.16,
+     "cases": 1
+    },
+    "ahead": {
+     "index": 0.811,
+     "cases": 1
+    }
+   },
    "enters": {
-    "index": 1.888,
+    "index": 1.891,
     "cases": 2
    }
   },
@@ -617,8 +699,22 @@
     "index": 1,
     "cases": 0
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1,
+     "cases": 0
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 0.308,
+    "index": 0.339,
     "cases": 6
    }
   },
@@ -626,11 +722,25 @@
    "name": "H. Abdelli",
    "role": "CM",
    "leaves": {
-    "index": 1.034,
+    "index": 1.037,
     "cases": 11
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1.237,
+     "cases": 4
+    },
+    "level": {
+     "index": 0.836,
+     "cases": 2
+    },
+    "ahead": {
+     "index": 0.962,
+     "cases": 5
+    }
+   },
    "enters": {
-    "index": 1.935,
+    "index": 1.9,
     "cases": 1
    }
   },
@@ -638,8 +748,22 @@
    "name": "Q. Timber",
    "role": "AM",
    "leaves": {
-    "index": 1.241,
+    "index": 1.204,
     "cases": 1
+   },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1.203,
+     "cases": 1
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1,
+     "cases": 0
+    }
    },
    "enters": {
     "index": 1,
@@ -650,11 +774,25 @@
    "name": "Igor Paixão",
    "role": "AM",
    "leaves": {
-    "index": 0.68,
+    "index": 0.834,
     "cases": 7
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.982,
+     "cases": 1
+    },
+    "level": {
+     "index": 1.155,
+     "cases": 2
+    },
+    "ahead": {
+     "index": 0.696,
+     "cases": 4
+    }
+   },
    "enters": {
-    "index": 1.881,
+    "index": 1.887,
     "cases": 3
    }
   },
@@ -662,11 +800,25 @@
    "name": "C. Egan-Riley",
    "role": "CB",
    "leaves": {
-    "index": 0.527,
+    "index": 0.537,
     "cases": 1
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.799,
+     "cases": 0
+    },
+    "level": {
+     "index": 0.846,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 0.891,
+     "cases": 1
+    }
+   },
    "enters": {
-    "index": 0.891,
+    "index": 0.883,
     "cases": 1
    }
   },
@@ -674,11 +826,25 @@
    "name": "B. Meïté",
    "role": "CB",
    "leaves": {
-    "index": 0.851,
+    "index": 0.861,
     "cases": 0
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.86,
+     "cases": 0
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 0.212,
+    "index": 0.211,
     "cases": 2
    }
   },
@@ -686,11 +852,25 @@
    "name": "T. Nnadi",
    "role": "CM",
    "leaves": {
-    "index": 1.244,
+    "index": 1.252,
     "cases": 8
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1.28,
+     "cases": 1
+    },
+    "level": {
+     "index": 0.78,
+     "cases": 1
+    },
+    "ahead": {
+     "index": 1.192,
+     "cases": 6
+    }
+   },
    "enters": {
-    "index": 1.512,
+    "index": 1.601,
     "cases": 5
    }
   },
@@ -698,11 +878,25 @@
    "name": "K. Abdallah",
    "role": "AM",
    "leaves": {
-    "index": 0.763,
+    "index": 0.785,
     "cases": 2
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.795,
+     "cases": 1
+    },
+    "level": {
+     "index": 1.125,
+     "cases": 1
+    },
+    "ahead": {
+     "index": 0.864,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 1.202,
+    "index": 1.215,
     "cases": 13
    }
   },
@@ -710,11 +904,25 @@
    "name": "A. Koum",
    "role": "FB",
    "leaves": {
-    "index": 0.913,
+    "index": 0.879,
     "cases": 0
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1,
+     "cases": 0
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 0.879,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 0.315,
+    "index": 0.323,
     "cases": 3
    }
   },
@@ -725,8 +933,22 @@
     "index": 1,
     "cases": 0
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1,
+     "cases": 0
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 0.174,
+    "index": 0.179,
     "cases": 4
    }
   },
@@ -734,11 +956,25 @@
    "name": "N. Kamissoko",
    "role": "CM",
    "leaves": {
-    "index": 0.898,
+    "index": 0.914,
     "cases": 1
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 0.758,
+     "cases": 0
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1.157,
+     "cases": 1
+    }
+   },
    "enters": {
-    "index": 0.195,
+    "index": 0.207,
     "cases": 3
    }
   },
@@ -749,8 +985,22 @@
     "index": 1,
     "cases": 0
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1,
+     "cases": 0
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 0.539,
+    "index": 0.577,
     "cases": 1
    }
   },
@@ -758,11 +1008,25 @@
    "name": "K. Bezahaf",
    "role": "FB",
    "leaves": {
-    "index": 0.868,
+    "index": 0.869,
     "cases": 1
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1.187,
+     "cases": 1
+    },
+    "level": {
+     "index": 0.874,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 0.808,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 0.505,
+    "index": 0.49,
     "cases": 5
    }
   },
@@ -772,6 +1036,20 @@
    "leaves": {
     "index": 1,
     "cases": 0
+   },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1,
+     "cases": 0
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1,
+     "cases": 0
+    }
    },
    "enters": {
     "index": 0.925,
@@ -785,8 +1063,22 @@
     "index": 1,
     "cases": 0
    },
+   "leavesByStake": {
+    "trailing": {
+     "index": 1,
+     "cases": 0
+    },
+    "level": {
+     "index": 1,
+     "cases": 0
+    },
+    "ahead": {
+     "index": 1,
+     "cases": 0
+    }
+   },
    "enters": {
-    "index": 0.574,
+    "index": 0.498,
     "cases": 0
    }
   }
@@ -795,37 +1087,37 @@
   {
    "out": "238917",
    "in": "384005",
-   "index": 2.178,
+   "index": 2.217,
    "cases": 8
   },
   {
    "out": "159051",
    "in": "220718",
-   "index": 2.013,
+   "index": 2.02,
    "cases": 4
   },
   {
    "out": "259743",
    "in": "178760",
-   "index": 2.805,
+   "index": 2.378,
    "cases": 7
   },
   {
    "out": "238917",
    "in": "422095",
-   "index": 2.916,
+   "index": 2.881,
    "cases": 3
   },
   {
    "out": "343114",
    "in": "256773",
-   "index": 2.172,
+   "index": 2.17,
    "cases": 3
   },
   {
    "out": "220718",
    "in": "389351",
-   "index": 2.022,
+   "index": 2.01,
    "cases": 3
   }
  ]

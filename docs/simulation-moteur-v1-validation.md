@@ -269,7 +269,7 @@ disponible, ces valeurs sont stockées à titre informatif (`xg.used = false`) e
 
 ## 8. Contrôles
 
-`bun scripts/check-simulation.ts` depuis `frontend/` : 74 contrôles, tous passent. Le tableau reprend les mesures de la v1 ; s'y ajoutent les
+`bun scripts/check-simulation.ts` depuis `frontend/` : 76 contrôles, tous passent. Le tableau reprend les mesures de la v1 ; s'y ajoutent les
 remplacements, l'explication de la prédiction et la bascule de la règle 1/N/2.
 
 | Famille | Résultat |

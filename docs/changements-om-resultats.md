@@ -132,58 +132,79 @@ les règles générales, celles des adversaires.
 | Minute moyenne, un but d'avance | 74,8 | 75,9 | 69,8 à 81,7 | oui | 70,3 |
 | Changements par match, deux buts ou plus | 1,24 | 1,16 | 0,90 à 1,43 | oui | 1,07 |
 | Minute moyenne, deux buts ou plus | 79,3 | 76,3 | 71,0 à 80,8 | oui | 69,9 |
-| Même rôle | 62 % | 56 % | 48 % à 65 % | oui | 38 % |
-| Plus offensif | 16 % | 15 % | 10 % à 20 % | oui | 9 % |
-| Plus défensif | 14 % | 11 % | 6 % à 16 % | oui | 14 % |
-| Central pour un autre rôle, ou latéral pour un central | 3 % | 7 % | 3 % à 11 % | oui | 14 % |
+| Même rôle | 62 % | 57 % | 48 % à 65 % | oui | 38 % |
+| Plus offensif | 16 % | 14 % | 10 % à 20 % | oui | 9 % |
+| Plus défensif | 14 % | 11 % | 6 % à 16 % | oui | 13 % |
+| Central pour un autre rôle, ou latéral pour un central | 3 % | 6 % | 3 % à 11 % | oui | 14 % |
 | Défenseur remplacé par un joueur plus offensif | 1 % | 4 % | 1 % à 8 % | **non** | 11 % |
+| Avant-centre remplacé par un milieu axial ou un défenseur | 0 % | 1 % | 0 % à 3 % | oui | 1 % |
 
-24 mesures sur 25 sont dans la fourchette.
+25 mesures sur 26 sont dans la fourchette.
 
 | Vrais changements retrouvés, en moyenne | Habitudes de l'OM | Règles générales |
 |---|---|---|
-| Joueur sorti | 50 % | 42 % |
+| Joueur sorti | 51 % | 42 % |
 | Joueur entré | 57 % | 49 % |
-| Duo exact | 13 % | 8 % |
+| Duo exact | 14 % | 8 % |
 
 | Sorties sur la saison | Réel | Simulé | Règles générales |
 |---|---|---|---|
-| A. Harit | 13 | 11,4 | 7,2 |
-| H. Abdelli | 11 | 11,4 | 8,4 |
-| A. Gomes | 9 | 6,5 | 4,4 |
-| T. Nnadi | 9 | 7,0 | 4,5 |
-| Igor Paixão | 8 | 8,0 | 9,0 |
-| A. Gouiri | 8 | 8,8 | 9,9 |
-| G. Kondogbia | 6 | 3,8 | 2,5 |
-| N. Aguerd | 5 | 4,7 | 4,4 |
-| Emerson | 4 | 2,9 | 2,9 |
-| U. Garcia | 4 | 2,9 | 2,7 |
+| A. Harit | 13 | 11,7 | 7,2 |
+| H. Abdelli | 11 | 11,0 | 8,4 |
+| A. Gomes | 9 | 7,2 | 4,4 |
+| T. Nnadi | 9 | 6,9 | 4,5 |
+| Igor Paixão | 8 | 7,8 | 9,0 |
+| A. Gouiri | 8 | 8,6 | 9,9 |
+| G. Kondogbia | 6 | 4,1 | 2,5 |
+| N. Aguerd | 5 | 4,5 | 4,4 |
+| Emerson | 4 | 2,8 | 2,9 |
+| U. Garcia | 4 | 3,0 | 2,7 |
 
 | Entrées sur la saison | Réel | Simulé | Règles générales |
 |---|---|---|---|
 | K. Abdallah | 13 | 12,2 | 7,8 |
-| N. Maupay | 12 | 10,9 | 8,2 |
+| N. Maupay | 12 | 10,8 | 8,2 |
 | A. Gomes | 8 | 8,0 | 6,4 |
-| F. Moumbagna | 6 | 4,2 | 4,1 |
-| U. Garcia | 6 | 5,1 | 3,7 |
-| T. Nnadi | 5 | 4,3 | 3,8 |
-| K. Bezahaf | 5 | 5,0 | 4,6 |
-| G. Kondogbia | 5 | 4,7 | 5,5 |
-| N. Aguerd | 4 | 2,2 | 1,3 |
+| F. Moumbagna | 6 | 4,3 | 4,1 |
+| U. Garcia | 6 | 4,9 | 3,7 |
+| T. Nnadi | 5 | 4,4 | 3,8 |
+| K. Bezahaf | 5 | 4,9 | 4,6 |
+| G. Kondogbia | 5 | 4,6 | 5,5 |
+| N. Aguerd | 4 | 2,3 | 1,3 |
 | T. Mmadi | 4 | 3,7 | 6,7 |
+
+## Les titulaires réguliers selon le score
+
+| Joueur | Titularisations | Mené : sorties | Simulé | Match nul : sorties | Simulé | Devant : sorties | Simulé |
+|---|---|---|---|---|---|---|---|
+| H. Abdelli | 20 | 4 sur 14 | 3,5 | 2 sur 17 | 2,2 | 5 sur 28 | 5,4 |
+| A. Gouiri | 19 | 1 sur 16 | 1,6 | 1 sur 13 | 1,8 | 6 sur 32 | 5,2 |
+| C. Egan-Riley | 19 | 0 sur 16 | 0,6 | 0 sur 17 | 0,6 | 1 sur 37 | 1,3 |
+| A. Harit | 17 | 0 sur 13 | 2,0 | 4 sur 10 | 2,9 | 7 sur 18 | 6,8 |
+| N. Aguerd | 17 | 2 sur 16 | 1,3 | 2 sur 15 | 1,4 | 1 sur 29 | 1,8 |
+| T. Weah | 17 | 0 sur 20 | 0,9 | 1 sur 10 | 0,8 | 1 sur 34 | 1,4 |
+| Igor Paixão | 17 | 1 sur 7 | 1,7 | 2 sur 9 | 2,1 | 4 sur 38 | 4,0 |
+| P. Højbjerg | 15 | 0 sur 16 | 1,0 | 0 sur 10 | 0,8 | 2 sur 28 | 2,1 |
+| T. Nnadi | 11 | 1 sur 1 | 0,7 | 1 sur 10 | 1,5 | 6 sur 20 | 4,7 |
+| Emerson | 10 | 3 sur 14 | 1,6 | 0 sur 3 | 0,2 | 0 sur 19 | 1,0 |
+| U. Garcia | 10 | 1 sur 6 | 0,7 | 1 sur 13 | 1,1 | 1 sur 12 | 1,3 |
+| A. Gomes | 10 | 4 sur 10 | 4,5 | 1 sur 7 | 0,9 | 3 sur 11 | 1,8 |
+
+« 1 sur 16 » : sorti une fois, sur 16 changements choisis (hors blessure) pendant qu'il était sur le terrain. « Simulé » :
+sorties par saison simulée, à comparer au premier nombre.
 
 ## Réglage du retour vers la moyenne
 
 Vraisemblance (log) d'un match que l'estimation n'a pas vu : plus c'est haut, mieux c'est. Valeurs retenues : 2
-pour les minutes, 3 pour les sortants, 1 pour les entrants.
+pour les minutes, 3 pour les sortants (3 pour l'effet du score sur chacun), 1 pour les entrants.
 
 | Cas moyens ajoutés | Minutes | Sortants | Entrants |
 |---|---|---|---|
-| 0,5 | -176,7 | -164,1 | -117,5 |
-| 1 | -175,6 | -159,7 | -117,3 |
-| 2 | -175,3 | -156,9 | -119,7 |
-| 3 | -175,5 | -156,3 | -122,2 |
-| 4 | -175,8 | -156,3 | -124,4 |
-| 6 | -176,4 | -157,0 | -127,9 |
-| 10 | -177,3 | -158,6 | -132,9 |
+| 0,5 | -176,7 | -164,5 | -114,5 |
+| 1 | -175,6 | -157,5 | -114,5 |
+| 2 | -175,3 | -154,2 | -117,4 |
+| 3 | -175,5 | -153,8 | -120,3 |
+| 4 | -175,8 | -154,1 | -122,8 |
+| 6 | -176,4 | -155,1 | -126,8 |
+| 10 | -177,3 | -157,1 | -132,5 |
 | Aucune habitude | -180,5 | -173,1 | -174,3 |

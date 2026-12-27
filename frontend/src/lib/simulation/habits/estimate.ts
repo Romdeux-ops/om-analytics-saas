@@ -7,9 +7,9 @@
  * était sur le banc, du temps passé à chaque score, et des autres indices (d'où les passes successives).
  */
 import type { SimPlayer } from "../types";
-import { DEFAULT_ROLE, enterWeight, HALF_TIME, isTooSoon, LAST_MINUTE, leaveWeight, moveOf, openingProbability, periodOf, phaseOf, roleOf, scoreState, usedKey, type Moment } from "./model";
+import { DEFAULT_ROLE, enterWeight, HALF_TIME, isTooSoon, LAST_MINUTE, leaveWeight, moveOf, openingProbability, periodOf, phaseOf, roleOf, scoreState, stakeOf, usedKey, type Moment } from "./model";
 import { MAX_CHANGES, MAX_WINDOWS } from "../substitutions";
-import { MOVES, PERIODS, PHASES, ROLES, SCORE_STATES, WINDOWS_USED, type CoachHabits, type Index, type PlayerHabit, type Role } from "./types";
+import { MOVES, PERIODS, PHASES, ROLES, SCORE_STATES, STAKES, WINDOWS_USED, type CoachHabits, type Index, type PlayerHabit, type Role } from "./types";
 
 export interface StudiedPlayer extends SimPlayer {
   /** Rôle tenu ce jour-là par un titulaire. */
@@ -44,10 +44,12 @@ export interface StudiedMatch {
 export interface Priors {
   timing: number;
   leaves: number;
+  /** Ce que le score change à la tendance de chaque joueur. */
+  leavesByStake: number;
   enters: number;
 }
 /** Cas moyens ajoutés à chaque indice, par famille. Choisis par validation croisée (tableau en fin d'étude). */
-export const PRIORS: Priors = { timing: 2, leaves: 3, enters: 1 };
+export const PRIORS: Priors = { timing: 2, leaves: 3, leavesByStake: 3, enters: 1 };
 const PASSES = 12;
 /** En dessous, ni duo ni rôle déduit : ce serait bâtir une habitude sur un ou deux cas. */
 const MIN_CASES = 3;
@@ -146,7 +148,7 @@ function playerRoles(matches: readonly StudiedMatch[]): Record<string, PlayerHab
   for (const [id, { shortName: name, position }] of seen) {
     const stoodInFor = replaced.get(id) ?? [];
     const role = mostFrequent(started.get(id) ?? [], stoodInFor) ?? (stoodInFor.length >= MIN_CASES ? mostFrequent(stoodInFor) : undefined);
-    if (position !== "GK") players[id] = { name, role: role ?? DEFAULT_ROLE[position], leaves: one(), enters: one() };
+    if (position !== "GK") players[id] = { name, role: role ?? DEFAULT_ROLE[position], leaves: one(), leavesByStake: record(STAKES, one), enters: one() };
   }
   return players;
 }
@@ -234,7 +236,7 @@ export function estimateHabits(
     matches: matches.length,
     timing: estimateTiming(matches, opponents, priors.timing),
     groupSize: estimateGroupSize(matches, priors.timing),
-    leavesByRole: { overall: record(ROLES, one), byScore: record(SCORE_STATES, () => record(ROLES, one)) },
+    leavesByRole: record(ROLES, one),
     entersByRole: record(ROLES, one),
     moves: { overall: record(MOVES, one), byScore: record(SCORE_STATES, () => record(MOVES, one)) },
     players: playerRoles(matches),
@@ -247,13 +249,13 @@ export function estimateHabits(
   for (const { out, incoming } of choices) counted.set(`${out.id}>${incoming.id}`, (counted.get(`${out.id}>${incoming.id}`) ?? 0) + 1);
   habits.pairs = [...counted].filter(([, n]) => n >= MIN_CASES).map(([key, cases]) => ({ out: key.split(">")[0], in: key.split(">")[1], index: 1, cases }));
 
-  const tallyLeaves = (target: (p: StudiedPlayer, lead: number) => Index | undefined) => {
+  const tallyLeaves = (target: (p: StudiedPlayer, lead: number) => Index | undefined, prior = priors.leaves) => {
     const tally = new Tally();
     for (const { onPitch, lead, out } of chosen) {
       const total = onPitch.reduce((s, p) => s + leaveWeight(habits, p, lead), 0);
       for (const p of onPitch) tally.add(target(p, lead), Number(p === out), leaveWeight(habits, p, lead) / total);
     }
-    tally.apply(priors.leaves);
+    tally.apply(prior);
   };
   const tallyEnters = (target: (out: StudiedPlayer, p: StudiedPlayer, lead: number) => Index | undefined) => {
     const tally = new Tally();
@@ -264,9 +266,9 @@ export function estimateHabits(
     tally.apply(priors.enters);
   };
   for (let pass = 0; pass < PASSES; pass++) {
-    tallyLeaves((p) => habits.leavesByRole.overall[roleOf(habits, p)]);
-    tallyLeaves((p, lead) => habits.leavesByRole.byScore[scoreState(lead)][roleOf(habits, p)]);
+    tallyLeaves((p) => habits.leavesByRole[roleOf(habits, p)]);
     tallyLeaves((p) => habits.players[p.id]?.leaves);
+    tallyLeaves((p, lead) => habits.players[p.id]?.leavesByStake[stakeOf(lead)], priors.leavesByStake);
     tallyEnters((_, p) => habits.entersByRole[roleOf(habits, p)]);
     tallyEnters((out, p) => habits.moves.overall[moveOf(roleOf(habits, out), roleOf(habits, p))]);
     tallyEnters((out, p, lead) => habits.moves.byScore[scoreState(lead)][moveOf(roleOf(habits, out), roleOf(habits, p))]);

@@ -8,7 +8,7 @@ import { DEFAULT_ENGINE, ENGINES, runSimulation, buildSimTeam, syncedTime } from
 import { liveContextOf, liveStateFromEvents, winProbabilityAt } from "@/src/lib/simulation/engines/dixon-coles";
 import { estimateHabits, type StudiedMatch } from "@/src/lib/simulation/habits/estimate";
 import { habitsFor } from "@/src/lib/simulation/habits";
-import { openingProbability } from "@/src/lib/simulation/habits/model";
+import { leaveWeight, moveOf, openingProbability } from "@/src/lib/simulation/habits/model";
 import { habitPolicy } from "@/src/lib/simulation/habits/policy";
 import { readStudiedMatch, type EspnSummary } from "@/src/lib/simulation/habits/read-match";
 import { replay } from "@/src/lib/simulation/habits/replay";
@@ -509,6 +509,24 @@ check("un match simulé en moins de 20 ms (navigateur : 1 + 8 matchs)", msPerMat
     return firsts.reduce((a, b) => a + b, 0) / firsts.length;
   };
   check("habitudes : le score du moment avance ou retarde bien les changements", minutesAt(false) + 3 < minutesAt(true), `${minutesAt(false).toFixed(0)}e menée, ${minutesAt(true).toFixed(0)}e devant`);
+
+  // Le score change qui sort et qui entre. Un joueur inventé ne sort que devant ; l'avant-centre, que pour un avant-centre.
+  const mixed = Array.from({ length: 12 }, (_, i): StudiedMatch => {
+    const ahead = i % 2 === 0;
+    return { ...invented(1)[0], id: String(i), goals: [{ minute: 10, own: ahead }], changes: [{ minute: 60, lead: ahead ? 1 : -1, out: ahead ? "E8" : "E9", in: ahead ? "E14" : "E15", injury: false }] };
+  });
+  const scoreAware = estimateHabits({ club: "test", coach: "test" }, mixed);
+  const { trailing, ahead } = scoreAware.players.E8.leavesByStake;
+  const share = (h: typeof habits, id: string, lead: number) => leaveWeight(h, team.find((p) => p.id === id)!, lead);
+  check(
+    "étude : un joueur qui ne sort que devant reste plus souvent quand l'équipe est menée",
+    trailing.index < 0.8 && ahead.index > 1 && share(scoreAware, "E8", -1) < share(scoreAware, "E9", -1) / 2 && share(scoreAware, "E8", 1) > 2 * share(scoreAware, "E9", 1),
+    `indice ${trailing.index.toFixed(2)} menée, ${ahead.index.toFixed(2)} devant`,
+  );
+  check(
+    "étude : un avant-centre remplacé par un milieu ou un défenseur est un cas à part, pas un milieu offensif",
+    moveOf("ST", "CM") === "strikerBack" && moveOf("ST", "CB") === "strikerBack" && moveOf("ST", "AM") === "sameLine" && moveOf("AM", "CM") === "back" && moveOf("CB", "ST") === "openDefence",
+  );
 
   // Lecture d'un résumé inventé : mi-temps, temps additionnel, blessure, score au moment du changement.
   const entry = (id: number, starter: boolean, place: string, subbedIn = false) => ({ starter, subbedIn, athlete: { id: String(id), displayName: `J${id}` }, position: { abbreviation: place } });
