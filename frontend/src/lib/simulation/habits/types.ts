@@ -13,11 +13,16 @@ export const SCORE_STATES = ["trailing", "level", "leading", "leadingWide"] as c
 /** Mené, nul, un but d'avance, deux buts ou plus. */
 export type ScoreState = (typeof SCORE_STATES)[number];
 
-export const MOVES = ["sameRole", "sameLine", "forward", "back", "centreBack", "openDefence"] as const;
+export const STAKES = ["trailing", "level", "ahead"] as const;
+/** Mené, nul, devant. Moins fin que `ScoreState`, car il s'agit des sorties d'un seul joueur : quelques cas par saison. */
+export type Stake = (typeof STAKES)[number];
+
+export const MOVES = ["sameRole", "sameLine", "forward", "back", "centreBack", "openDefence", "strikerBack"] as const;
 /**
- * Même rôle, même ligne mais autre rôle, une ligne ou plus vers l'avant, vers l'arrière. Deux cas rares sont à part,
+ * Même rôle, même ligne mais autre rôle, une ligne ou plus vers l'avant, vers l'arrière. Trois cas rares sont à part,
  * pour ne pas passer pour aussi courants que les autres : `centreBack`, un central entre pour un autre rôle ou
- * laisse sa place à un latéral ; `openDefence`, un défenseur laisse sa place à un joueur plus offensif.
+ * laisse sa place à un latéral ; `openDefence`, un défenseur laisse sa place à un joueur plus offensif ;
+ * `strikerBack`, un avant-centre laisse la sienne à un milieu axial ou à un défenseur.
  */
 export type Move = (typeof MOVES)[number];
 
@@ -44,6 +49,8 @@ export interface PlayerHabit {
   role: Role;
   /** Tendance à sortir quand il est titulaire, à rôle et score égaux. */
   leaves: Index;
+  /** Ce que le score y change : un joueur cadre reste quand il faut un but, et sort plutôt quand l'équipe est devant. */
+  leavesByStake: Record<Stake, Index>;
   /** Tendance à entrer quand il est sur le banc, à rôle égal. */
   enters: Index;
 }
@@ -69,9 +76,10 @@ export interface CoachHabits {
   };
   /** Nombre de fenêtres de un, deux et trois joueurs, ramené vers la répartition générale. */
   groupSize: Record<ScoreState, { weights: [number, number, number]; cases: number }>;
-  /** Tendance générale, puis ce que chaque score y change : une situation rare retombe sur la tendance générale. */
-  leavesByRole: ByScore<Role>;
+  /** Sans le score : son effet se lit joueur par joueur (`leavesByStake`), pas poste par poste. */
+  leavesByRole: Record<Role, Index>;
   entersByRole: Record<Role, Index>;
+  /** Tendance générale, puis ce que chaque score y change : une situation rare retombe sur la tendance générale. */
   moves: ByScore<Move>;
   players: Record<string, PlayerHabit>;
   /** Duos vus au moins trois fois, au-delà de ce que les tendances de chacun expliquent. */

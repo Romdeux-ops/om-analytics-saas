@@ -15,12 +15,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { currentSeasonYear } from "@om/db/season";
 import { ESPN_LEAGUES, fetchEspn, type EspnLeague } from "@/src/lib/data/match-sheets";
-import { crossValidate, estimateHabits, PRIORS, windowsOf, type StudiedChange, type StudiedMatch } from "@/src/lib/simulation/habits/estimate";
-import { HALF_TIME, moveOf, roleOf, scoreState } from "@/src/lib/simulation/habits/model";
+import { choicesOf, crossValidate, estimateHabits, PRIORS, windowsOf, type StudiedChange, type StudiedMatch } from "@/src/lib/simulation/habits/estimate";
+import { HALF_TIME, moveOf, roleOf, scoreState, stakeOf } from "@/src/lib/simulation/habits/model";
 import { habitPolicy } from "@/src/lib/simulation/habits/policy";
 import { readStudiedMatch, type EspnSummary, type MatchHeader } from "@/src/lib/simulation/habits/read-match";
 import { replay } from "@/src/lib/simulation/habits/replay";
-import { MOVES, SCORE_STATES, type CoachHabits, type ScoreState } from "@/src/lib/simulation/habits/types";
+import { MOVES, SCORE_STATES, STAKES, type CoachHabits, type ScoreState, type Stake } from "@/src/lib/simulation/habits/types";
 import { generalPolicy } from "@/src/lib/simulation/substitutions";
 import type { SimPlayer } from "@/src/lib/simulation";
 import type { PlayerPosition } from "@/src/lib/types/lineup";
@@ -171,6 +171,7 @@ const MEASURES: [string, (season: Season) => number, (v: number) => string][] = 
   ["Plus défensif", (s) => moveShare(s, "back"), percent],
   ["Central pour un autre rôle, ou latéral pour un central", (s) => moveShare(s, "centreBack"), percent],
   ["Défenseur remplacé par un joueur plus offensif", (s) => moveShare(s, "openDefence"), percent],
+  ["Avant-centre remplacé par un milieu axial ou un défenseur", (s) => moveShare(s, "strikerBack"), percent],
 ];
 const quantile = (values: number[], q: number) => [...values].sort((a, b) => a - b)[Math.round(q * (values.length - 1))];
 let outside = 0;
@@ -182,6 +183,17 @@ const comparison = MEASURES.map(([label, measure, format]) => {
   if (!inside) outside += 1;
   return [label, format(real), format(mean(values)), `${format(low)} à ${format(high)}`, inside ? "oui" : "**non**", format(mean(general.map(measure).filter(Number.isFinite)))];
 });
+
+/** Sorties choisies d'un joueur selon le score, sur les changements faits pendant qu'il était sur le terrain. */
+const REGULAR_STARTS = 10;
+const STAKE_LABEL: Record<Stake, string> = { trailing: "Mené", level: "Match nul", ahead: "Devant" };
+const allChoices = matches.flatMap(choicesOf).filter((c) => !c.forced);
+const regulars = Object.keys(habits.players).filter((id) => startsOf(id) >= REGULAR_STARTS).sort((a, b) => startsOf(b) - startsOf(a));
+const stakeRow = (id: string) => [nameOf(id), String(startsOf(id)), ...STAKES.flatMap((stake) => {
+  const chances = allChoices.filter((c) => stakeOf(c.lead) === stake && c.onPitch.some((p) => p.id === id));
+  const simulatedExits = mean(simulated.map((s) => s.flat().filter((c) => c.out === id && stakeOf(c.lead) === stake).length));
+  return [`${chances.filter((c) => c.out.id === id).length} sur ${chances.length}`, fr(simulatedExits)];
+})];
 
 /** Parmi les vrais changements d'un match, combien la simulation en retrouve-t-elle en moyenne ? */
 function recovered(seasons: Season[], key: (c: StudiedChange) => string) {
@@ -200,7 +212,7 @@ const playerRow = (key: "out" | "in", id: string) => {
 
 // ---------------------------------------------------------------- rapport
 
-const cv = [0.5, 1, 2, 3, 4, 6, 10, 1e9].map((prior) => ({ prior, ...crossValidate(matches, { timing: prior, leaves: prior, enters: prior }) }));
+const cv = [0.5, 1, 2, 3, 4, 6, 10, 1e9].map((prior) => ({ prior, ...crossValidate(matches, { timing: prior, leaves: prior, leavesByStake: prior, enters: prior }) }));
 const recent = Math.floor(matches.length / 2);
 const report = `# Remplacements de l'OM : résultats de l'étude
 
@@ -255,10 +267,17 @@ ${table(["Sorties sur la saison", "Réel", "Simulé", "Règles générales"], ta
 
 ${table(["Entrées sur la saison", "Réel", "Simulé", "Règles générales"], tally(changes.map((c) => c.in)).slice(0, 10).map(([id]) => playerRow("in", id)))}
 
+## Les titulaires réguliers selon le score
+
+${table(["Joueur", "Titularisations", ...STAKES.flatMap((s) => [`${STAKE_LABEL[s]} : sorties`, "Simulé"])], regulars.map(stakeRow))}
+
+« 1 sur 16 » : sorti une fois, sur 16 changements choisis (hors blessure) pendant qu'il était sur le terrain. « Simulé » :
+sorties par saison simulée, à comparer au premier nombre.
+
 ## Réglage du retour vers la moyenne
 
 Vraisemblance (log) d'un match que l'estimation n'a pas vu : plus c'est haut, mieux c'est. Valeurs retenues : ${PRIORS.timing}
-pour les minutes, ${PRIORS.leaves} pour les sortants, ${PRIORS.enters} pour les entrants.
+pour les minutes, ${PRIORS.leaves} pour les sortants (${PRIORS.leavesByStake} pour l'effet du score sur chacun), ${PRIORS.enters} pour les entrants.
 
 ${table(["Cas moyens ajoutés", "Minutes", "Sortants", "Entrants"], cv.map((r) => [r.prior > 1e6 ? "Aucune habitude" : fr(r.prior, r.prior < 1 ? 1 : 0), fr(r.timing), fr(r.leaves), fr(r.enters)]))}
 `;

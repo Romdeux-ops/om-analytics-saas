@@ -28,6 +28,16 @@ matchs. Il va au bout des cinq dans 15 matchs sur 21, eux dans 13. Mais les 10 p
 **Poste pour poste.** Environ six changements sur dix gardent le même rôle. Un central n'entre presque jamais pour un autre rôle (3 cas sur 93), et un défenseur
 n'a laissé sa place à un joueur plus offensif qu'une fois. Mené, il ne change pas nettement de schéma : les écarts reposent sur 3 cas par type de changement.
 
+**Mené, Gouiri sort rarement, et un avant-centre n'est pas remplacé par un joueur plus défensif.** Sur 12 sorties choisies d'un avant-centre, aucune n'a amené un milieu axial ou un défenseur, à aucun score.
+
+| Sorties choisies (hors blessure) | Mené | Match nul | Devant |
+|---|---|---|---|
+| Gouiri | 1 sur 16 changements (88e, à Rennes) | 1 sur 13 (67e, contre le Celta) | 6 sur 32 |
+| Paixão | 1 sur 7 (88e, à Rennes) | 2 sur 9 (72e et 71e) | 4 sur 38 |
+
+« 1 sur 16 » : une sortie, sur 16 changements faits pendant que le joueur était sur le terrain. Gouiri sort donc rarement quand il faut un but, mais ce n'est pas « jamais ». Paixão, lui,
+sort en proportion plus souvent quand l'OM n'est pas devant. Egan-Riley, Weah et Højbjerg ne sont jamais sortis quand l'OM était mené.
+
 **Ce qui ne se voit pas.**
 
 - **Le lieu** : même nombre à domicile et à l'extérieur (4,5). Le premier changement vient plus tôt à l'extérieur (64e contre 74e), mais l'OM y est aussi plus souvent
@@ -44,7 +54,8 @@ dans le choix de l'entrant. Un entrant est ressorti blessé (Nnadi à Monaco) : 
 
 Chaque effet est un indice : ce qu'on a observé, divisé par ce qu'on attendait vu les joueurs présents, le score et les minutes jouées. Pour ne pas
 prendre un hasard pour une habitude, on ajoute quelques cas « moyens » à chaque indice (2 pour les minutes, 3 pour le sortant, 1 pour l'entrant). Avec un cas, l'indice
-reste près de la moyenne ; avec dix, il suit les faits. Une situation rare retombe sur la tendance générale de l'OM. Un duo compte à partir de trois cas.
+reste près de la moyenne ; avec dix, il suit les faits. Une situation rare retombe sur la tendance générale de l'OM. La tendance d'un joueur à sortir dépend du score
+(mené, nul, devant), avec la même prudence : trois cas moyens ajoutés. Un duo compte à partir de trois cas.
 
 Ces trois réglages viennent d'une validation croisée : chaque match est prévu par les habitudes tirées des vingt autres.
 
@@ -66,7 +77,7 @@ Aucune des 42 feuilles étudiées ne dépasse cinq changements.
 | Élément | OM | Autres équipes |
 |---|---|---|
 | Nombre, minutes, taille des fenêtres | mesuré | choisi |
-| Qui sort, qui entre, duos | mesuré | choisi |
+| Qui sort (selon le score), qui entre, duos | mesuré | choisi |
 | Effet du score et du lieu | mesuré, atténué | choisi (score, dès la 70e) ; rien pour le lieu |
 | Blessure avant la pause | fréquence mesurée (2 cas sur 42 équipes) ; minute, sortant au hasard : choisi | absente |
 | Au moins trois défenseurs, un entrant ne ressort pas | choisi | choisi |
@@ -74,13 +85,14 @@ Aucune des 42 feuilles étudiées ne dépasse cinq changements.
 
 ## Le simulateur ressemble-t-il aux vrais matchs ?
 
-Chaque vrai match a été rejoué 1 000 fois avec ses joueurs et son score. 24 mesures sur 25 tombent dans la fourchette des simulations. Les limites :
+Chaque vrai match a été rejoué 1 000 fois avec ses joueurs et son score. 25 mesures sur 26 tombent dans la fourchette des simulations. Les limites :
 
 - **Un peu trop peu de changements** : 4,1 simulés pour 4,5 réels, dans la fourchette mais près du bord.
 - **Défense** : 4 % des changements simulés remplacent un défenseur par un joueur plus offensif, contre 1 % en vrai (un cas). C'est la mesure hors fourchette.
 - **Avec deux buts d'avance**, les changements simulés viennent trois minutes trop tôt (76e contre 79e).
-- **Le simulateur imite, il ne devine pas** : il retrouve 57 % des vrais entrants (règles générales : 49 %), 50 % des sortants (42 %) et 13 % des duos exacts (8 %).
-- Le modèle a été corrigé plusieurs fois après lecture de cette comparaison et des matchs simulés : fenêtres restantes, fin de match, écart minimal entre deux fenêtres, rôles, défenseurs. Le bon résultat est donc
+- **Gouiri** sort encore un peu trop quand l'OM est mené : 1,6 fois par saison simulée, contre une en vrai. Un seul cas ne permet pas d'aller plus loin sans choisir une règle.
+- **Le simulateur imite, il ne devine pas** : il retrouve 57 % des vrais entrants (règles générales : 49 %), 51 % des sortants (42 %) et 14 % des duos exacts (8 %).
+- Le modèle a été corrigé plusieurs fois après lecture de cette comparaison et des matchs simulés : fenêtres restantes, fin de match, écart minimal entre deux fenêtres, rôles, défenseurs, sortants selon le score. Le bon résultat est donc
   un peu flatteur. Le vrai test sera la prochaine étude, sur des matchs jamais vus.
 - Les rôles viennent des feuilles d'ESPN. Un joueur jamais titulaire prend le rôle de ceux qu'il remplace, à partir de trois cas (Moumbagna : milieu offensif).
 
