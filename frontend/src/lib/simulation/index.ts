@@ -2,6 +2,7 @@ import type { ProbableLineup, RosterPlayer } from "@/src/lib/types/lineup";
 import type { StandingRow } from "@/src/lib/types/standing";
 import { dixonColesEngine } from "./engines/dixon-coles";
 import { placeholderEngine } from "./engines/placeholder";
+import { habitsFor } from "./habits";
 import { Rng } from "./rng";
 import { strengthFromStanding } from "./strength";
 import type { MatchSimulationInput, SimPlayer, SimTeam, SimulatedMatch, SimulationEngine } from "./types";
@@ -37,12 +38,13 @@ function toSimPlayer(p: RosterPlayer): SimPlayer {
   };
 }
 
-export function buildSimTeam(name: string, standing?: StandingRow, lineup?: ProbableLineup | null): SimTeam {
+export function buildSimTeam(name: string, standing?: StandingRow, lineup?: ProbableLineup | null, coach?: string | null): SimTeam {
   return {
     name,
     strength: strengthFromStanding(standing),
     starters: lineup?.starters.map((slot) => toSimPlayer(slot.player)) ?? [],
     bench: lineup?.substitutes.map(toSimPlayer) ?? [],
+    habits: habitsFor(name, coach),
   };
 }
 

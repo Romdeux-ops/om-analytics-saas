@@ -7,6 +7,7 @@
  */
 import type { EventRates, OutcomeProbabilities } from "@om/match-model";
 import type { PlayerPosition } from "@/src/lib/types/lineup";
+import type { CoachHabits } from "./habits/types";
 import type { Rng } from "./rng";
 
 export type Side = "home" | "away";
@@ -60,6 +61,8 @@ export interface SimTeam {
   /** Vides si les compositions ne sont pas connues : les textes citent alors le club. */
   starters: SimPlayer[];
   bench: SimPlayer[];
+  /** Habitudes de remplacement de l'entraîneur. Absentes : règles générales. */
+  habits?: CoachHabits;
 }
 
 /** Force d'un club telle que le modèle l'estime, pour affichage. */

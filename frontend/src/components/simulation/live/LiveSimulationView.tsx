@@ -123,12 +123,12 @@ function LiveMatch({
 
   const input = useMemo(
     () => ({
-      home: buildSimTeam(homeName, data.homeStanding, lineups?.home),
-      away: buildSimTeam(awayName, data.awayStanding, lineups?.away),
+      home: buildSimTeam(homeName, data.homeStanding, lineups?.home, data.match.home_coach),
+      away: buildSimTeam(awayName, data.awayStanding, lineups?.away, data.match.away_coach),
       // Prédiction calibrée (Ligue 1). Absente : simulation illustrative, aucune probabilité affichée.
       model: data.simulation?.main,
     }),
-    [homeName, awayName, data.homeStanding, data.awayStanding, lineups, data.simulation],
+    [homeName, awayName, data.homeStanding, data.awayStanding, lineups, data.match.home_coach, data.match.away_coach, data.simulation],
   );
   const match = useMemo(() => runSimulation(input, seed), [input, seed]);
 

@@ -269,7 +269,7 @@ disponible, ces valeurs sont stockées à titre informatif (`xg.used = false`) e
 
 ## 8. Contrôles
 
-`bun scripts/check-simulation.ts` depuis `frontend/` : 61 contrôles, tous passent. Le tableau reprend les mesures de la v1 ; s'y ajoutent les
+`bun scripts/check-simulation.ts` depuis `frontend/` : 74 contrôles, tous passent. Le tableau reprend les mesures de la v1 ; s'y ajoutent les
 remplacements, l'explication de la prédiction et la bascule de la règle 1/N/2.
 
 | Famille | Résultat |
@@ -349,8 +349,8 @@ Le scénario « non validé » prévu par la règle 5 n'est pas implémenté en 
 | Hors-jeu | 1,9 par équipe | non mesuré |
 | But validé après contrôle VAR | 7 % des buts | non mesuré |
 | But refusé par la VAR | 0,045 par équipe | non mesuré |
-| Remplacements : nombre et minutes | 3 à 5 par équipe, 2 ou 3 fenêtres après la 55e | choisi, non mesuré |
-| Remplacements : qui sort, qui entre | un entrant ne ressort pas ; poste pour poste, puis une ligne plus haut (menée) ou plus bas (devant) possible dès la 70e | choisi, non mesuré |
+| Remplacements, règles générales : nombre et minutes | 3 à 5 par équipe, 2 ou 3 fenêtres après la 55e | choisi, non mesuré |
+| Remplacements, règles générales : qui sort, qui entre | un entrant ne ressort pas ; poste pour poste, puis une ligne plus haut (menée) ou plus bas (devant) possible dès la 70e | choisi, non mesuré |
 | Effet d'un carton rouge | × 0,67 / × 1,25, sur le moment des buts seulement | littérature, à vérifier |
 | Minute d'un carton rouge | densité croissante | hypothèse |
 | xG par tir | tirés dans des plages fixes | décoratif |
@@ -361,8 +361,8 @@ Le scénario « non validé » prévu par la règle 5 n'est pas implémenté en 
 
 Aucune de ces valeurs non mesurées n'agit sur le score ni sur les probabilités d'avant-match.
 
-**Remplacements.** Règles dans `frontend/src/lib/simulation/substitutions.ts`. Elles n'ont pas été comparées à des
-matchs réels : football-data.co.uk ne donne pas les changements, et les feuilles archivées (`match_sheets`) ne gardent ni
+**Remplacements.** L'OM suit les habitudes mesurées de son entraîneur : voir [changements-om.md](changements-om.md). Les autres équipes suivent
+les règles générales de `frontend/src/lib/simulation/substitutions.ts`, qui n'ont pas été réglées sur des matchs réels : football-data.co.uk ne donne pas les changements, et les feuilles archivées (`match_sheets`) ne gardent ni
 le poste du joueur ni le score au moment où il sort. Mesurer demanderait une source dont les conditions l'autorisent.
 Le tirage des changements est séparé du reste : à graine égale, buts, cartons et probabilités sont les mêmes avec ou sans
 banc (contrôlé sur 300 graines).

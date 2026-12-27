@@ -1,0 +1,832 @@
+{
+ "club": "Marseille",
+ "coach": "Bruno Génésio",
+ "from": "2026-08-21",
+ "through": "2026-12-20",
+ "matches": 21,
+ "timing": {
+  "firstHalfInjury": {
+   "probability": 0.048,
+   "cases": 2,
+   "teamMatches": 42
+  },
+  "minGap": {
+   "minutes": 3,
+   "cases": 34
+  },
+  "openings": {
+   "halfTime": {
+    "perMinute": 0.101,
+    "cases": 2
+   },
+   "47-59": {
+    "perMinute": 0.008,
+    "cases": 2
+   },
+   "60-69": {
+    "perMinute": 0.053,
+    "cases": 11
+   },
+   "70-79": {
+    "perMinute": 0.075,
+    "cases": 14
+   },
+   "80-86": {
+    "perMinute": 0.082,
+    "cases": 10
+   },
+   "87-92": {
+    "perMinute": 0.311,
+    "cases": 14
+   }
+  },
+  "byScore": {
+   "trailing": {
+    "before70": {
+     "index": 1.891,
+     "cases": 8
+    },
+    "from70": {
+     "index": 1.32,
+     "cases": 10
+    }
+   },
+   "level": {
+    "before70": {
+     "index": 0.516,
+     "cases": 2
+    },
+    "from70": {
+     "index": 0.847,
+     "cases": 7
+    }
+   },
+   "leading": {
+    "before70": {
+     "index": 0.985,
+     "cases": 3
+    },
+    "from70": {
+     "index": 0.718,
+     "cases": 9
+    }
+   },
+   "leadingWide": {
+    "before70": {
+     "index": 0.61,
+     "cases": 2
+    },
+    "from70": {
+     "index": 1.129,
+     "cases": 12
+    }
+   }
+  },
+  "byVenue": {
+   "home": {
+    "index": 0.881,
+    "cases": 23
+   },
+   "away": {
+    "index": 1.191,
+    "cases": 30
+   }
+  },
+  "byWindowsUsed": {
+   "0": {
+    "halfTime": {
+     "index": 1.048,
+     "cases": 2
+    },
+    "47-59": {
+     "index": 1.047,
+     "cases": 2
+    },
+    "60-69": {
+     "index": 1.494,
+     "cases": 9
+    },
+    "70-79": {
+     "index": 1.786,
+     "cases": 7
+    },
+    "80-86": {
+     "index": 0.823,
+     "cases": 0
+    },
+    "87-92": {
+     "index": 1.345,
+     "cases": 1
+    }
+   },
+   "1": {
+    "halfTime": {
+     "index": 0.952,
+     "cases": 0
+    },
+    "47-59": {
+     "index": 0.953,
+     "cases": 0
+    },
+    "60-69": {
+     "index": 0.636,
+     "cases": 2
+    },
+    "70-79": {
+     "index": 0.837,
+     "cases": 7
+    },
+    "80-86": {
+     "index": 1.257,
+     "cases": 6
+    },
+    "87-92": {
+     "index": 0.916,
+     "cases": 5
+    }
+   },
+   "2": {
+    "halfTime": {
+     "index": 1,
+     "cases": 0
+    },
+    "47-59": {
+     "index": 1,
+     "cases": 0
+    },
+    "60-69": {
+     "index": 0.873,
+     "cases": 0
+    },
+    "70-79": {
+     "index": 0.386,
+     "cases": 0
+    },
+    "80-86": {
+     "index": 0.924,
+     "cases": 4
+    },
+    "87-92": {
+     "index": 0.775,
+     "cases": 8
+    }
+   }
+  }
+ },
+ "groupSize": {
+  "trailing": {
+   "weights": [
+    0.492,
+    0.343,
+    0.165
+   ],
+   "cases": 18
+  },
+  "level": {
+   "weights": [
+    0.348,
+    0.352,
+    0.3
+   ],
+   "cases": 9
+  },
+  "leading": {
+   "weights": [
+    0.488,
+    0.491,
+    0.022
+   ],
+   "cases": 12
+  },
+  "leadingWide": {
+   "weights": [
+    0.302,
+    0.554,
+    0.144
+   ],
+   "cases": 14
+  }
+ },
+ "leavesByRole": {
+  "overall": {
+   "CB": {
+    "index": 0.492,
+    "cases": 6
+   },
+   "FB": {
+    "index": 0.571,
+    "cases": 9
+   },
+   "CM": {
+    "index": 1.277,
+    "cases": 27
+   },
+   "AM": {
+    "index": 1.396,
+    "cases": 29
+   },
+   "ST": {
+    "index": 1.297,
+    "cases": 12
+   }
+  },
+  "byScore": {
+   "trailing": {
+    "CB": {
+     "index": 0.854,
+     "cases": 2
+    },
+    "FB": {
+     "index": 1.259,
+     "cases": 5
+    },
+    "CM": {
+     "index": 1.018,
+     "cases": 6
+    },
+    "AM": {
+     "index": 0.823,
+     "cases": 7
+    },
+    "ST": {
+     "index": 1.047,
+     "cases": 5
+    }
+   },
+   "level": {
+    "CB": {
+     "index": 1.074,
+     "cases": 2
+    },
+    "FB": {
+     "index": 0.958,
+     "cases": 2
+    },
+    "CM": {
+     "index": 0.77,
+     "cases": 4
+    },
+    "AM": {
+     "index": 1.328,
+     "cases": 8
+    },
+    "ST": {
+     "index": 0.87,
+     "cases": 1
+    }
+   },
+   "leading": {
+    "CB": {
+     "index": 0.616,
+     "cases": 0
+    },
+    "FB": {
+     "index": 0.73,
+     "cases": 1
+    },
+    "CM": {
+     "index": 0.983,
+     "cases": 5
+    },
+    "AM": {
+     "index": 1.306,
+     "cases": 7
+    },
+    "ST": {
+     "index": 1.365,
+     "cases": 3
+    }
+   },
+   "leadingWide": {
+    "CB": {
+     "index": 0.945,
+     "cases": 2
+    },
+    "FB": {
+     "index": 0.62,
+     "cases": 1
+    },
+    "CM": {
+     "index": 1.492,
+     "cases": 12
+    },
+    "AM": {
+     "index": 0.928,
+     "cases": 7
+    },
+    "ST": {
+     "index": 1.011,
+     "cases": 3
+    }
+   }
+  }
+ },
+ "entersByRole": {
+  "CB": {
+   "index": 1.633,
+   "cases": 10
+  },
+  "FB": {
+   "index": 0.601,
+   "cases": 18
+  },
+  "CM": {
+   "index": 1.269,
+   "cases": 15
+  },
+  "AM": {
+   "index": 1.183,
+   "cases": 36
+  },
+  "ST": {
+   "index": 0.785,
+   "cases": 14
+  }
+ },
+ "moves": {
+  "overall": {
+   "sameRole": {
+    "index": 2.507,
+    "cases": 58
+   },
+   "sameLine": {
+    "index": 0.752,
+    "cases": 4
+   },
+   "forward": {
+    "index": 0.982,
+    "cases": 14
+   },
+   "back": {
+    "index": 0.785,
+    "cases": 13
+   },
+   "centreBack": {
+    "index": 0.235,
+    "cases": 3
+   },
+   "openDefence": {
+    "index": 0.151,
+    "cases": 1
+   }
+  },
+  "byScore": {
+   "trailing": {
+    "sameRole": {
+     "index": 1.412,
+     "cases": 19
+    },
+    "sameLine": {
+     "index": 1.772,
+     "cases": 3
+    },
+    "forward": {
+     "index": 0.929,
+     "cases": 3
+    },
+    "back": {
+     "index": 0.66,
+     "cases": 3
+    },
+    "centreBack": {
+     "index": 0.377,
+     "cases": 1
+    },
+    "openDefence": {
+     "index": 0.692,
+     "cases": 0
+    }
+   },
+   "level": {
+    "sameRole": {
+     "index": 1.429,
+     "cases": 15
+    },
+    "sameLine": {
+     "index": 0.592,
+     "cases": 0
+    },
+    "forward": {
+     "index": 1.789,
+     "cases": 3
+    },
+    "back": {
+     "index": 0.838,
+     "cases": 1
+    },
+    "centreBack": {
+     "index": 0.652,
+     "cases": 0
+    },
+    "openDefence": {
+     "index": 0.536,
+     "cases": 0
+    }
+   },
+   "leading": {
+    "sameRole": {
+     "index": 1.786,
+     "cases": 12
+    },
+    "sameLine": {
+     "index": 0.703,
+     "cases": 0
+    },
+    "forward": {
+     "index": 0.76,
+     "cases": 3
+    },
+    "back": {
+     "index": 1.316,
+     "cases": 4
+    },
+    "centreBack": {
+     "index": 0.685,
+     "cases": 0
+    },
+    "openDefence": {
+     "index": 0.606,
+     "cases": 0
+    }
+   },
+   "leadingWide": {
+    "sameRole": {
+     "index": 0.78,
+     "cases": 12
+    },
+    "sameLine": {
+     "index": 0.715,
+     "cases": 1
+    },
+    "forward": {
+     "index": 0.669,
+     "cases": 5
+    },
+    "back": {
+     "index": 1.089,
+     "cases": 5
+    },
+    "centreBack": {
+     "index": 1.561,
+     "cases": 2
+    },
+    "openDefence": {
+     "index": 1.324,
+     "cases": 1
+    }
+   }
+  }
+ },
+ "players": {
+  "152270": {
+   "name": "G. Kondogbia",
+   "role": "CM",
+   "leaves": {
+    "index": 1.767,
+    "cases": 5
+   },
+   "enters": {
+    "index": 0.446,
+    "cases": 5
+   }
+  },
+  "159051": {
+   "name": "Emerson",
+   "role": "FB",
+   "leaves": {
+    "index": 1.022,
+    "cases": 3
+   },
+   "enters": {
+    "index": 1.336,
+    "cases": 2
+   }
+  },
+  "159543": {
+   "name": "P. Højbjerg",
+   "role": "CM",
+   "leaves": {
+    "index": 0.324,
+    "cases": 2
+   },
+   "enters": {
+    "index": 1.466,
+    "cases": 1
+   }
+  },
+  "178760": {
+   "name": "N. Maupay",
+   "role": "ST",
+   "leaves": {
+    "index": 1.565,
+    "cases": 4
+   },
+   "enters": {
+    "index": 1.286,
+    "cases": 11
+   }
+  },
+  "220718": {
+   "name": "U. Garcia",
+   "role": "FB",
+   "leaves": {
+    "index": 1.14,
+    "cases": 3
+   },
+   "enters": {
+    "index": 0.689,
+    "cases": 6
+   }
+  },
+  "238712": {
+   "name": "D. Cornelius",
+   "role": "CB",
+   "leaves": {
+    "index": 0.953,
+    "cases": 0
+   },
+   "enters": {
+    "index": 1.105,
+    "cases": 3
+   }
+  },
+  "238917": {
+   "name": "A. Harit",
+   "role": "AM",
+   "leaves": {
+    "index": 1.326,
+    "cases": 11
+   },
+   "enters": {
+    "index": 1.456,
+    "cases": 2
+   }
+  },
+  "245243": {
+   "name": "N. Aguerd",
+   "role": "CB",
+   "leaves": {
+    "index": 1.159,
+    "cases": 5
+   },
+   "enters": {
+    "index": 2.712,
+    "cases": 4
+   }
+  },
+  "256773": {
+   "name": "A. Gomes",
+   "role": "AM",
+   "leaves": {
+    "index": 1.379,
+    "cases": 8
+   },
+   "enters": {
+    "index": 1.439,
+    "cases": 8
+   }
+  },
+  "259743": {
+   "name": "A. Gouiri",
+   "role": "ST",
+   "leaves": {
+    "index": 0.731,
+    "cases": 8
+   },
+   "enters": {
+    "index": 1.348,
+    "cases": 2
+   }
+  },
+  "266027": {
+   "name": "T. Weah",
+   "role": "FB",
+   "leaves": {
+    "index": 0.624,
+    "cases": 2
+   },
+   "enters": {
+    "index": 1.888,
+    "cases": 2
+   }
+  },
+  "276160": {
+   "name": "F. Moumbagna",
+   "role": "AM",
+   "leaves": {
+    "index": 1,
+    "cases": 0
+   },
+   "enters": {
+    "index": 0.308,
+    "cases": 6
+   }
+  },
+  "277525": {
+   "name": "H. Abdelli",
+   "role": "CM",
+   "leaves": {
+    "index": 1.034,
+    "cases": 11
+   },
+   "enters": {
+    "index": 1.935,
+    "cases": 1
+   }
+  },
+  "282230": {
+   "name": "Q. Timber",
+   "role": "AM",
+   "leaves": {
+    "index": 1.241,
+    "cases": 1
+   },
+   "enters": {
+    "index": 1,
+    "cases": 0
+   }
+  },
+  "289114": {
+   "name": "Igor Paixão",
+   "role": "AM",
+   "leaves": {
+    "index": 0.68,
+    "cases": 7
+   },
+   "enters": {
+    "index": 1.881,
+    "cases": 3
+   }
+  },
+  "307115": {
+   "name": "C. Egan-Riley",
+   "role": "CB",
+   "leaves": {
+    "index": 0.527,
+    "cases": 1
+   },
+   "enters": {
+    "index": 0.891,
+    "cases": 1
+   }
+  },
+  "324960": {
+   "name": "B. Meïté",
+   "role": "CB",
+   "leaves": {
+    "index": 0.851,
+    "cases": 0
+   },
+   "enters": {
+    "index": 0.212,
+    "cases": 2
+   }
+  },
+  "343114": {
+   "name": "T. Nnadi",
+   "role": "CM",
+   "leaves": {
+    "index": 1.244,
+    "cases": 8
+   },
+   "enters": {
+    "index": 1.512,
+    "cases": 5
+   }
+  },
+  "384005": {
+   "name": "K. Abdallah",
+   "role": "AM",
+   "leaves": {
+    "index": 0.763,
+    "cases": 2
+   },
+   "enters": {
+    "index": 1.202,
+    "cases": 13
+   }
+  },
+  "389351": {
+   "name": "A. Koum",
+   "role": "FB",
+   "leaves": {
+    "index": 0.913,
+    "cases": 0
+   },
+   "enters": {
+    "index": 0.315,
+    "cases": 3
+   }
+  },
+  "411418": {
+   "name": "T. Mmadi",
+   "role": "AM",
+   "leaves": {
+    "index": 1,
+    "cases": 0
+   },
+   "enters": {
+    "index": 0.174,
+    "cases": 4
+   }
+  },
+  "421851": {
+   "name": "N. Kamissoko",
+   "role": "CM",
+   "leaves": {
+    "index": 0.898,
+    "cases": 1
+   },
+   "enters": {
+    "index": 0.195,
+    "cases": 3
+   }
+  },
+  "421853": {
+   "name": "U. El Kadmiri",
+   "role": "ST",
+   "leaves": {
+    "index": 1,
+    "cases": 0
+   },
+   "enters": {
+    "index": 0.539,
+    "cases": 1
+   }
+  },
+  "422095": {
+   "name": "K. Bezahaf",
+   "role": "FB",
+   "leaves": {
+    "index": 0.868,
+    "cases": 1
+   },
+   "enters": {
+    "index": 0.505,
+    "cases": 5
+   }
+  },
+  "3126268": {
+   "name": "M. Baradji",
+   "role": "CB",
+   "leaves": {
+    "index": 1,
+    "cases": 0
+   },
+   "enters": {
+    "index": 0.925,
+    "cases": 0
+   }
+  },
+  "5325768": {
+   "name": "A. Valero",
+   "role": "ST",
+   "leaves": {
+    "index": 1,
+    "cases": 0
+   },
+   "enters": {
+    "index": 0.574,
+    "cases": 0
+   }
+  }
+ },
+ "pairs": [
+  {
+   "out": "238917",
+   "in": "384005",
+   "index": 2.178,
+   "cases": 8
+  },
+  {
+   "out": "159051",
+   "in": "220718",
+   "index": 2.013,
+   "cases": 4
+  },
+  {
+   "out": "259743",
+   "in": "178760",
+   "index": 2.805,
+   "cases": 7
+  },
+  {
+   "out": "238917",
+   "in": "422095",
+   "index": 2.916,
+   "cases": 3
+  },
+  {
+   "out": "343114",
+   "in": "256773",
+   "index": 2.172,
+   "cases": 3
+  },
+  {
+   "out": "220718",
+   "in": "389351",
+   "index": 2.022,
+   "cases": 3
+  }
+ ]
+}
