@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { CompetitionTabs } from "@/src/components/classement/CompetitionTabs";
 import type { TabDescriptor } from "@/src/components/classement/CompetitionTabs";
 import { CardSkeleton } from "@/src/components/ui/CardSkeleton";
@@ -9,7 +10,12 @@ import { GuestBanner } from "@/src/components/fan-zone/GuestBanner";
 import { MessageFeed } from "@/src/components/fan-zone/MessageFeed";
 import { DebateList } from "@/src/components/fan-zone/DebateList";
 import { PollList } from "@/src/components/fan-zone/PollList";
-import { fetchRoomFeedClient } from "@/src/lib/fan-zone/queries.client";
+import { useCoalesced, useLiveChannel, type LiveTable } from "@/src/lib/fan-zone/live";
+import {
+  fetchActiveRoomsClient,
+  fetchRoomActivityClient,
+  fetchRoomFeedClient,
+} from "@/src/lib/fan-zone/queries.client";
 import type { DebateView, MessageFeedPage, PollView, RoomView } from "@/src/lib/fan-zone/types";
 
 interface RoomFeedData {
@@ -24,6 +30,10 @@ interface FanZoneViewProps {
   defaultSlug: string;
 }
 
+const ROOM_TABLES: LiveTable[] = [{ table: "rooms" }];
+
+const namesOf = (rooms: readonly RoomView[]) => rooms.map((r) => r.name).join("\n");
+
 const emptyFeed = (): RoomFeedData => ({
   messages: { messages: [], nextCursor: null },
   polls: [],
@@ -31,13 +41,17 @@ const emptyFeed = (): RoomFeedData => ({
 });
 
 export function FanZoneView({ rooms: initialRooms, initialFeed, defaultSlug }: FanZoneViewProps) {
+  const router = useRouter();
   const [rooms, setRooms] = useState(initialRooms);
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug);
-  const [feedsBySlug, setFeedsBySlug] = useState<Record<string, RoomFeedData>>({
-    [defaultSlug]: initialFeed,
+  /** Par identifiant : un salon supprimé puis recréé peut reprendre la même adresse. */
+  const [feeds, setFeeds] = useState<Record<number, RoomFeedData>>(() => {
+    const room = initialRooms.find((r) => r.slug === defaultSlug);
+    return room ? { [room.id]: initialFeed } : {};
   });
-  const [loadingSlug, setLoadingSlug] = useState<string | null>(null);
-  const loadedSlugsRef = useRef(new Set([defaultSlug]));
+  const [loadingId, setLoadingId] = useState<number | null>(null);
+  const loadedIdsRef = useRef(new Set(Object.keys(feeds).map(Number)));
+  const refreshRunRef = useRef(0);
 
   const tabs: TabDescriptor<string>[] = useMemo(
     () =>
@@ -50,121 +64,82 @@ export function FanZoneView({ rooms: initialRooms, initialFeed, defaultSlug }: F
     [rooms],
   );
 
-  const loadRoom = useCallback((slug: string, showLoading: boolean) => {
-    const room = rooms.find((r) => r.slug === slug);
-    if (!room || loadedSlugsRef.current.has(slug)) return;
+  const loadRoom = useCallback((room: RoomView, showLoading: boolean) => {
+    if (loadedIdsRef.current.has(room.id)) return;
 
-    loadedSlugsRef.current.add(slug);
-    if (showLoading) setLoadingSlug(slug);
+    loadedIdsRef.current.add(room.id);
+    if (showLoading) setLoadingId(room.id);
 
     fetchRoomFeedClient(room.id)
       .then((feed) => {
-        setFeedsBySlug((prev) => ({ ...prev, [slug]: feed }));
+        setFeeds((prev) => ({ ...prev, [room.id]: feed }));
       })
       .catch(() => {
-        loadedSlugsRef.current.delete(slug);
+        loadedIdsRef.current.delete(room.id);
       })
       .finally(() => {
         if (showLoading) {
-          setLoadingSlug((current) => (current === slug ? null : current));
+          setLoadingId((current) => (current === room.id ? null : current));
         }
       });
-  }, [rooms]);
+  }, []);
+
+  const withRoom = (slug: string, action: (room: RoomView) => void) => {
+    const room = rooms.find((r) => r.slug === slug);
+    if (room) action(room);
+  };
+
+  const selectedRoom = rooms.find((r) => r.slug === selectedSlug) ?? rooms[0];
+  const feed = selectedRoom && feeds[selectedRoom.id];
+  const isLoading = selectedRoom !== undefined && loadingId === selectedRoom.id;
+
+  /**
+   * Relit les salons, et les sondages et débats du salon affiché. Une seule relecture pour toutes les actions
+   * d'administrateur, ici ou ailleurs : chacun voit ce que ses droits lui permettent de lire, sans doublon.
+   */
+  async function refresh() {
+    const run = ++refreshRunRef.current;
+    try {
+      const freshRooms = await fetchActiveRoomsClient();
+      const room = freshRooms.find((r) => r.slug === selectedSlug) ?? freshRooms[0];
+      const activity = room && (await fetchRoomActivityClient(room.id));
+      if (run !== refreshRunRef.current) return;
+
+      setRooms(freshRooms);
+      // Les noms des salons figurent aussi dans l'en-tête, rendu par le serveur.
+      if (namesOf(freshRooms) !== namesOf(rooms)) router.refresh();
+      if (!room) return;
+      setFeeds((prev) => (prev[room.id] ? { ...prev, [room.id]: { ...prev[room.id], ...activity } } : prev));
+      if (room.slug !== selectedSlug) {
+        // Le salon affiché a disparu.
+        setSelectedSlug(room.slug);
+        loadRoom(room, true);
+      }
+    } catch {
+      // Lecture impossible : l'affichage reste en place jusqu'à la prochaine relecture.
+    }
+  }
+
+  const requestRefresh = useCoalesced(() => void refresh());
+
+  // `rooms` porte aussi le signal des sondages et des débats (déclencheur `touch_room`).
+  useLiveChannel("fan-zone-rooms", ROOM_TABLES, requestRefresh, requestRefresh);
 
   // Le salon est chargé au moment où on le choisit, pas dans un effet qui suivrait `selectedSlug`.
-  function selectRoom(slug: string) {
-    setSelectedSlug(slug);
-    loadRoom(slug, true);
+  function openRoom(room: RoomView) {
+    setSelectedSlug(room.slug);
+    // Déjà lu : affiché tout de suite, puis relu.
+    if (loadedIdsRef.current.has(room.id)) requestRefresh();
+    else loadRoom(room, true);
   }
-
-  const feed = feedsBySlug[selectedSlug];
-  const selectedRoom = rooms.find((r) => r.slug === selectedSlug) ?? rooms[0];
-  const isLoading = loadingSlug === selectedSlug;
 
   function handleRoomCreated(room: RoomView) {
-    setRooms((prev) => [...prev, room]);
-    setFeedsBySlug((prev) => ({ ...prev, [room.slug]: emptyFeed() }));
-    loadedSlugsRef.current.add(room.slug);
-    setSelectedSlug(room.slug);
-  }
-
-  function handlePollCreated(poll: PollView) {
-    setFeedsBySlug((prev) => {
-      const current = prev[selectedSlug] ?? emptyFeed();
-      return {
-        ...prev,
-        [selectedSlug]: {
-          ...current,
-          polls: [poll, ...current.polls],
-        },
-      };
-    });
-  }
-
-  function handlePollClosed(pollId: number) {
-    setFeedsBySlug((prev) => {
-      const current = prev[selectedSlug];
-      if (!current) return prev;
-      return {
-        ...prev,
-        [selectedSlug]: {
-          ...current,
-          polls: current.polls.map((p) =>
-            p.id === pollId
-              ? { ...p, is_active: false, closes_at: new Date().toISOString() }
-              : p,
-          ),
-        },
-      };
-    });
-  }
-
-  function handleDebateCreated(debate: DebateView) {
-    setFeedsBySlug((prev) => {
-      const current = prev[selectedSlug] ?? emptyFeed();
-      return {
-        ...prev,
-        [selectedSlug]: {
-          ...current,
-          debates: [debate, ...current.debates],
-        },
-      };
-    });
-  }
-
-  function handleDebateClosed(debateId: number) {
-    setFeedsBySlug((prev) => {
-      const current = prev[selectedSlug];
-      if (!current) return prev;
-      return {
-        ...prev,
-        [selectedSlug]: {
-          ...current,
-          debates: current.debates.map((d) =>
-            d.id === debateId ? { ...d, is_active: false } : d,
-          ),
-        },
-      };
-    });
-  }
-
-  function handleRoomUpdated(room: RoomView) {
-    setRooms((prev) => prev.map((r) => (r.id === room.id ? room : r)));
-  }
-
-  function handleRoomDeleted(roomId: number) {
-    const deletedRoom = rooms.find((r) => r.id === roomId);
-    if (!deletedRoom) return;
-
-    const remaining = rooms.filter((r) => r.id !== roomId);
-    setRooms(remaining);
-    setFeedsBySlug((feeds) => {
-      const next = { ...feeds };
-      delete next[deletedRoom.slug];
-      return next;
-    });
-    loadedSlugsRef.current.delete(deletedRoom.slug);
-    if (selectedSlug === deletedRoom.slug && remaining[0]) selectRoom(remaining[0].slug);
+    // Une relecture partie avant la création ne connaît pas ce salon : son résultat est écarté.
+    refreshRunRef.current += 1;
+    setRooms((prev) => (prev.some((r) => r.id === room.id) ? prev : [...prev, room]));
+    setFeeds((prev) => ({ ...prev, [room.id]: emptyFeed() }));
+    loadedIdsRef.current.add(room.id);
+    openRoom(room);
   }
 
   if (!selectedRoom) {
@@ -182,24 +157,21 @@ export function FanZoneView({ rooms: initialRooms, initialFeed, defaultSlug }: F
       <AdminToolbar
         currentRoom={selectedRoom}
         onRoomCreated={handleRoomCreated}
-        onRoomUpdated={handleRoomUpdated}
-        onRoomDeleted={handleRoomDeleted}
-        onPollCreated={handlePollCreated}
-        onDebateCreated={handleDebateCreated}
+        onChanged={requestRefresh}
       />
 
       <CompetitionTabs
         competitions={tabs}
-        selected={selectedSlug}
-        onSelect={selectRoom}
-        onPrefetch={(slug) => loadRoom(slug, false)}
+        selected={selectedRoom.slug}
+        onSelect={(slug) => withRoom(slug, openRoom)}
+        onPrefetch={(slug) => withRoom(slug, (room) => loadRoom(room, false))}
         ariaLabel="Salons"
       />
 
       <div
         role="tabpanel"
-        id={`panel-${selectedSlug}`}
-        aria-labelledby={`tab-${selectedSlug}`}
+        id={`panel-${selectedRoom.slug}`}
+        aria-labelledby={`tab-${selectedRoom.slug}`}
         tabIndex={0}
         className="grid grid-cols-1 gap-10 outline-none lg:grid-cols-12 lg:gap-0"
       >
@@ -220,14 +192,14 @@ export function FanZoneView({ rooms: initialRooms, initialFeed, defaultSlug }: F
           {feed && (
             <>
               <PollList
-                key={`polls-${selectedSlug}`}
+                key={`polls-${selectedRoom.id}`}
                 polls={feed.polls}
-                onPollClosed={handlePollClosed}
+                onChanged={requestRefresh}
               />
               <DebateList
-                key={`debates-${selectedSlug}`}
+                key={`debates-${selectedRoom.id}`}
                 debates={feed.debates}
-                onDebateClosed={handleDebateClosed}
+                onChanged={requestRefresh}
               />
             </>
           )}

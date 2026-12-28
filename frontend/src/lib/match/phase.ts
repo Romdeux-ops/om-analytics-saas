@@ -7,6 +7,15 @@
 import { RATING_OPENS_AFTER_MS } from "@/src/lib/predictions/constants";
 import { hasKickedOff, type MatchTiming } from "@/src/lib/predictions/window";
 
+/**
+ * Matchs encore à jouer, dans l'ordre reçu : ni commencés, ni reportés (un report garde son ancienne date).
+ * Le premier des matchs simulables est le seul ouvert à la simulation. Un match commencé reste « à jouer » en base
+ * jusqu'à la synchro, et une liste en cache peut dater de quelques secondes : on revérifie donc ici.
+ */
+export function matchesAhead<T extends MatchTiming>(matches: readonly T[], now = Date.now()): T[] {
+  return matches.filter((match) => !match.postponed && !hasKickedOff(match, now));
+}
+
 export type MatchPhase = "before" | "during" | "after";
 
 export interface MatchMoment {

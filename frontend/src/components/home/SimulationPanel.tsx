@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getUpcomingMatches } from "@/src/lib/data/matches";
+import { matchesAhead } from "@/src/lib/match/phase";
 import { fullTeamName, isOmTeam, shortTeamName } from "@/src/lib/ui/teams";
 import { formatKickoffLong } from "@/src/lib/ui/fixture";
 import { cn } from "@/src/lib/ui/cn";
@@ -92,9 +93,7 @@ function LockedMatchRow({ match, index }: { match: MatchView; index: number }) {
 }
 
 export async function SimulationPanel() {
-  const matches = await getUpcomingMatches(6);
-  const featured = matches[0];
-  const others = matches.slice(1);
+  const [featured, ...others] = matchesAhead(await getUpcomingMatches(6));
 
   return (
     <section className="ink-block relative left-1/2 w-screen -translate-x-1/2 py-10 md:py-14">
@@ -106,7 +105,7 @@ export async function SimulationPanel() {
           <p className="label flex items-center gap-2 text-paper/60">Minute par minute</p>
         </div>
 
-        {matches.length === 0 ? (
+        {!featured ? (
           <div className="py-12">
             <p className="display text-6xl text-paper/40 md:text-8xl">Saison bouclée.</p>
             <p className="editorial mt-3 text-xl text-paper/70">
@@ -115,7 +114,7 @@ export async function SimulationPanel() {
           </div>
         ) : (
           <div className="mt-8 grid gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-8">{featured && <FeaturedMatchBanner match={featured} />}</div>
+            <div className="lg:col-span-8"><FeaturedMatchBanner match={featured} /></div>
 
             {others.length > 0 && (
               <aside className="lg:col-span-4 lg:border-l lg:border-paper/25 lg:pl-8">

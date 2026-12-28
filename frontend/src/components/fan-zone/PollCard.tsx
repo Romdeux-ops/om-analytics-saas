@@ -1,21 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { castVoteAction } from "@/src/lib/fan-zone/actions";
 import { closePollAction } from "@/src/lib/fan-zone/admin-actions";
-import { createClient } from "@/src/lib/supabase/client";
+import { useLiveChannel, type LiveTable } from "@/src/lib/fan-zone/live";
+import { isPollOpen } from "@/src/lib/fan-zone/polls";
+import { fetchPollCountsClient } from "@/src/lib/fan-zone/queries.client";
 import { cn } from "@/src/lib/ui/cn";
 import type { PollOptionView, PollView } from "@/src/lib/fan-zone/types";
 
 interface PollCardProps {
   poll: PollView;
   featured?: boolean;
-  onClosed?: (pollId: number) => void;
+  /** Appelé après une fermeture, pour relire le salon. */
+  onChanged?: () => void;
 }
 
-export function PollCard({ poll, featured = false, onClosed }: PollCardProps) {
-  const supabase = useMemo(() => createClient(), []);
+export function PollCard({ poll, featured = false, onChanged }: PollCardProps) {
   const { requireAuth, isAdmin } = useAuth();
   const [localPoll, setLocalPoll] = useState(poll);
   const [error, setError] = useState<string | null>(null);
@@ -24,32 +26,32 @@ export function PollCard({ poll, featured = false, onClosed }: PollCardProps) {
 
   const totalVotes = localPoll.options.reduce((sum, o) => sum + o.vote_count, 0);
   const hasVoted = localPoll.user_vote_option_id !== null;
-  const isClosed =
-    !localPoll.is_active ||
-    Boolean(localPoll.closes_at && new Date(localPoll.closes_at) < new Date());
+  const isClosed = !isPollOpen(poll);
 
-  const applyCounts = useCallback((counts: Pick<PollOptionView, "id" | "vote_count">[]) => {
+  function applyCounts(counts: Pick<PollOptionView, "id" | "vote_count">[]) {
     const byId = new Map(counts.map((o) => [o.id, o.vote_count]));
     setLocalPoll((prev) => ({
       ...prev,
       options: prev.options.map((o) => ({ ...o, vote_count: byId.get(o.id) ?? o.vote_count })),
     }));
-  }, []);
+  }
+
+  async function refreshCounts() {
+    // Lecture impossible : les totaux affichés restent jusqu'au prochain vote.
+    applyCounts(await fetchPollCountsClient(poll.id).catch(() => []));
+  }
 
   // Les votes des autres, en direct.
-  useEffect(() => {
-    const channel = supabase
-      .channel(`poll-${poll.id}`)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "poll_options", filter: `poll_id=eq.${poll.id}` },
-        (payload) => applyCounts([payload.new as PollOptionView]),
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [supabase, poll.id, applyCounts]);
+  const tables = useMemo<LiveTable[]>(
+    () => [{ table: "poll_options", event: "UPDATE", filter: `poll_id=eq.${poll.id}` }],
+    [poll.id],
+  );
+  useLiveChannel(
+    `poll-${poll.id}`,
+    tables,
+    (change) => applyCounts([change.new as PollOptionView]),
+    () => void refreshCounts(),
+  );
 
   async function handleVote(optionId: number) {
     if (hasVoted || isClosed || voting) return;
@@ -76,8 +78,7 @@ export function PollCard({ poll, featured = false, onClosed }: PollCardProps) {
         return;
       }
       // Des votes ont pu arriver depuis le chargement de la page : on affiche les vrais totaux.
-      const { data } = await supabase.from("poll_options").select("id, vote_count").eq("poll_id", poll.id);
-      if (data) applyCounts(data);
+      await refreshCounts();
     });
   }
 
@@ -86,7 +87,7 @@ export function PollCard({ poll, featured = false, onClosed }: PollCardProps) {
     setClosing(true);
     setError(null);
 
-    const result = await closePollAction(localPoll.id);
+    const result = await closePollAction(poll.id);
     setClosing(false);
 
     if (!result.ok) {
@@ -94,12 +95,7 @@ export function PollCard({ poll, featured = false, onClosed }: PollCardProps) {
       return;
     }
 
-    setLocalPoll({
-      ...localPoll,
-      is_active: false,
-      closes_at: new Date().toISOString(),
-    });
-    onClosed?.(localPoll.id);
+    onChanged?.();
   }
 
   const showResults = hasVoted || isClosed;

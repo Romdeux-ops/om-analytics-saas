@@ -7,24 +7,19 @@ import { CreatePollModal } from "@/src/components/fan-zone/CreatePollModal";
 import { CreateRoomModal } from "@/src/components/fan-zone/CreateRoomModal";
 import { EditRoomModal } from "@/src/components/fan-zone/EditRoomModal";
 import { deleteRoomAction } from "@/src/lib/fan-zone/admin-actions";
-import type { DebateView, PollView, RoomView } from "@/src/lib/fan-zone/types";
+import type { RoomView } from "@/src/lib/fan-zone/types";
 
 interface AdminToolbarProps {
   currentRoom: RoomView;
   onRoomCreated: (room: RoomView) => void;
-  onRoomUpdated: (room: RoomView) => void;
-  onRoomDeleted: (roomId: number) => void;
-  onPollCreated: (poll: PollView) => void;
-  onDebateCreated: (debate: DebateView) => void;
+  /** Toute autre action réussie : le salon est relu. */
+  onChanged: () => void;
 }
 
 export function AdminToolbar({
   currentRoom,
   onRoomCreated,
-  onRoomUpdated,
-  onRoomDeleted,
-  onPollCreated,
-  onDebateCreated,
+  onChanged,
 }: AdminToolbarProps) {
   const { isAdmin } = useAuth();
   const [roomModalOpen, setRoomModalOpen] = useState(false);
@@ -54,7 +49,7 @@ export function AdminToolbar({
       return;
     }
 
-    onRoomDeleted(currentRoom.id);
+    onChanged();
   }
 
   return (
@@ -107,21 +102,21 @@ export function AdminToolbar({
         open={editRoomModalOpen}
         room={currentRoom}
         onClose={() => setEditRoomModalOpen(false)}
-        onUpdated={onRoomUpdated}
+        onUpdated={onChanged}
       />
 
       <CreatePollModal
         open={pollModalOpen}
         roomId={currentRoom.id}
         onClose={() => setPollModalOpen(false)}
-        onCreated={onPollCreated}
+        onCreated={onChanged}
       />
 
       <CreateDebateModal
         open={debateModalOpen}
         roomId={currentRoom.id}
         onClose={() => setDebateModalOpen(false)}
-        onCreated={onDebateCreated}
+        onCreated={onChanged}
       />
     </>
   );

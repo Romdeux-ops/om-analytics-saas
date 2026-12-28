@@ -7,6 +7,7 @@ import { getMatchesKickingOffBetween, getUpcomingMatches } from "@om/db";
 import { createSupabaseTestDb } from "@om/db/testing";
 import { REFERENCE_PARAMS } from "@om/match-model/reference-params";
 import { SESSION_COOKIE } from "@/src/lib/auth/session-hint";
+import { matchesAhead } from "@/src/lib/match/phase";
 import { guideActions, modelSentence, POSTER_DASH, type GuideMatch } from "@/src/lib/home/guest-guide";
 
 let failures = 0;
@@ -90,6 +91,19 @@ expectActions("base : horaire non confirmé, les deux actions restent ouvertes",
   "Simule le match > /simulation/9003?tab=simulation",
 ]);
 expectActions("base : plus rien au calendrier que le match reporté", await fromDb("2027-01-03T12:00Z"), []);
+
+// --- Même match que le panneau « Simulation » --------------------------------------------------------------
+// Bug d'origine : pendant un match, le panneau l'annonçait « seul match ouvert » alors que le bloc passait au suivant.
+for (const [label, list, now, open] of [
+  ["avant le match", [brest, lille], before, 1],
+  ["pendant le match", [brest, lille], kickoff + HOUR, 2],
+  ["match reporté", [postponed, lille], before, 2],
+  ["dernier match de la saison en cours", [brest], kickoff + HOUR, undefined],
+] as const) {
+  const featured = matchesAhead(list, now)[0]?.id;
+  const link = guideActions(null, list, now)[0]?.href;
+  check(`${label} : le panneau et le bloc ouvrent le même match`, featured === open && link === (open && `/simulation/${open}?tab=simulation`), link ?? "aucun");
+}
 
 const notes = (m: GuideMatch) => guideActions(m, [m], before).map((a) => a.note);
 check("Ligue 1 : la simulation ne dit rien des probabilités", notes(brest)[1] === "Minute par minute, sans compte");

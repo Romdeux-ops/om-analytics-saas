@@ -1,4 +1,4 @@
-import type { MessageView, ProfileView, ReactionCount } from "./types";
+import type { MessageView, ProfileView } from "./types";
 
 export type MessageRow = {
   id: number;
@@ -135,14 +135,7 @@ export function aggregateReplyCounts(rows: { parent_id: number | null }[]): Map<
 export function mapMessageRow(
   row: MessageRow,
   profiles: Map<string, ProfileView>,
-  meta?: {
-    like_count: number;
-    user_liked: boolean;
-    reactions: ReactionCount[];
-    user_reaction: string | null;
-    reaction_ids: number[];
-    reply_count: number;
-  },
+  meta?: Engagement,
 ): MessageView {
   return {
     id: row.id,
@@ -162,16 +155,14 @@ export function mapMessageRow(
   };
 }
 
-export async function enrichMessages<T extends { from: (table: string) => unknown }>(
+/** Ce qui change sur un message après sa publication : « j'aime », réactions et nombre de réponses. */
+export type Engagement = ReactionMeta & Pick<MessageView, "like_count" | "user_liked" | "reply_count">;
+
+export async function fetchEngagement<T extends { from: (table: string) => unknown }>(
   supabase: T,
-  rows: MessageRow[],
+  messageIds: number[],
   currentUserId?: string,
-): Promise<MessageView[]> {
-  if (!rows.length) return [];
-
-  const messageIds = rows.map((r) => r.id);
-  const userIds = [...new Set(rows.map((r) => r.user_id))];
-
+): Promise<Map<number, Engagement>> {
   const client = supabase as {
     from: (table: string) => {
       select: (cols: string) => {
@@ -183,8 +174,7 @@ export async function enrichMessages<T extends { from: (table: string) => unknow
     };
   };
 
-  const [profilesMap, reactionsResult, likesResult, replyCountsResult] = await Promise.all([
-    fetchProfilesMap(supabase, userIds),
+  const [reactionsResult, likesResult, replyCountsResult] = await Promise.all([
     client
       .from("message_reactions")
       .select("id, message_id, emoji, user_id")
@@ -203,16 +193,24 @@ export async function enrichMessages<T extends { from: (table: string) => unknow
   const likeMeta = aggregateLikes(likesResult.data ?? [], messageIds, currentUserId);
   const replyCounts = aggregateReplyCounts(replyCountsResult.data ?? []);
 
-  return rows.map((row) => {
-    const reactions = reactionMeta.get(row.id);
-    const likes = likeMeta.get(row.id);
-    return mapMessageRow(row, profilesMap, {
-      like_count: likes?.like_count ?? 0,
-      user_liked: likes?.user_liked ?? false,
-      reactions: reactions?.reactions ?? [],
-      user_reaction: reactions?.user_reaction ?? null,
-      reaction_ids: reactions?.reaction_ids ?? [],
-      reply_count: replyCounts.get(row.id) ?? 0,
-    });
-  });
+  return new Map(
+    messageIds.map((id) => [
+      id,
+      { ...reactionMeta.get(id)!, ...likeMeta.get(id)!, reply_count: replyCounts.get(id) ?? 0 },
+    ]),
+  );
+}
+
+export async function enrichMessages<T extends { from: (table: string) => unknown }>(
+  supabase: T,
+  rows: MessageRow[],
+  currentUserId?: string,
+): Promise<MessageView[]> {
+  if (!rows.length) return [];
+
+  const [profiles, engagement] = await Promise.all([
+    fetchProfilesMap(supabase, [...new Set(rows.map((r) => r.user_id))]),
+    fetchEngagement(supabase, rows.map((r) => r.id), currentUserId),
+  ]);
+  return rows.map((row) => mapMessageRow(row, profiles, engagement.get(row.id)));
 }

@@ -1,60 +1,41 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Button } from "@/src/components/ui/Button";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { ReplyComposer } from "@/src/components/fan-zone/ReplyComposer";
 import { createDebatePostAction } from "@/src/lib/fan-zone/actions";
 import { closeDebateAction } from "@/src/lib/fan-zone/admin-actions";
 import { DEBATE_POSTS_PREVIEW, MAX_DEBATE_POST_LENGTH } from "@/src/lib/fan-zone/constants";
-import { mapDebatePostRow } from "@/src/lib/fan-zone/debate-enrichment";
+import { mapDebatePostRow, type DebatePostRow } from "@/src/lib/fan-zone/debate-enrichment";
 import { formatRelativeTime, getInitials } from "@/src/lib/fan-zone/format";
-import { fetchDebateRepliesClient } from "@/src/lib/fan-zone/queries.client";
+import { useCoalesced, useLiveChannel, type LiveTable } from "@/src/lib/fan-zone/live";
+import { arrivedSince, idsOf, mergeById, rereadThreads, type Threads } from "@/src/lib/fan-zone/merge";
+import { fetchDebatePostsClient, fetchDebateRepliesClient } from "@/src/lib/fan-zone/queries.client";
 import { createClient } from "@/src/lib/supabase/client";
 import { cn } from "@/src/lib/ui/cn";
 import type { DebatePostView, DebateView, ProfileView } from "@/src/lib/fan-zone/types";
-
-function mergePosts(existing: DebatePostView[], incoming: DebatePostView[]): DebatePostView[] {
-  const ids = new Set(existing.map((p) => p.id));
-  const merged = [...existing];
-  for (const post of incoming) {
-    if (!ids.has(post.id)) {
-      merged.push(post);
-      ids.add(post.id);
-    }
-  }
-  return merged.sort(
-    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  );
-}
 
 interface DebatePostItemProps {
   post: DebatePostView;
   debateId: number;
   isClosed: boolean;
-  liveReplies?: DebatePostView[];
+  /** Réponses, tenues à jour par le débat une fois lues. */
+  replies?: DebatePostView[];
+  onLoadReplies: (postId: number) => Promise<void>;
 }
 
-function DebatePostItem({ post, debateId, isClosed, liveReplies }: DebatePostItemProps) {
+function DebatePostItem({ post, debateId, isClosed, replies = [], onLoadReplies }: DebatePostItemProps) {
   const { requireAuth } = useAuth();
   const [replying, setReplying] = useState(false);
   const [repliesExpanded, setRepliesExpanded] = useState(false);
-  const [replies, setReplies] = useState<DebatePostView[]>([]);
   const [loadingReplies, setLoadingReplies] = useState(false);
-
-  const allReplies = useMemo(
-    () => mergePosts(replies, liveReplies ?? []),
-    [replies, liveReplies],
-  );
-
-  const displayCount = Math.max(post.reply_count, allReplies.length);
 
   async function loadReplies() {
     if (loadingReplies) return;
     setLoadingReplies(true);
     try {
-      const data = await fetchDebateRepliesClient(post.id);
-      setReplies(data);
+      await onLoadReplies(post.id);
       setRepliesExpanded(true);
     } finally {
       setLoadingReplies(false);
@@ -116,7 +97,7 @@ function DebatePostItem({ post, debateId, isClosed, liveReplies }: DebatePostIte
             />
           )}
 
-          {displayCount > 0 && (
+          {(repliesExpanded || post.reply_count > 0) && (
             <div className="mt-2">
               {!repliesExpanded ? (
                 <button
@@ -127,11 +108,11 @@ function DebatePostItem({ post, debateId, isClosed, liveReplies }: DebatePostIte
                 >
                   {loadingReplies
                     ? "Chargement…"
-                    : `Voir ${displayCount} réponse${displayCount > 1 ? "s" : ""} ↓`}
+                    : `Voir ${post.reply_count} réponse${post.reply_count > 1 ? "s" : ""} ↓`}
                 </button>
               ) : (
                 <ul className="mt-2 space-y-2 border-l-[3px] border-ink pl-3" role="list">
-                  {allReplies.map((reply) => (
+                  {replies.map((reply) => (
                     <li key={reply.id} className="text-[13px]">
                       <span className="font-semibold uppercase">{reply.profile.display_name}</span>
                       <span className="mx-1.5 text-ink/40">/</span>
@@ -150,31 +131,25 @@ function DebatePostItem({ post, debateId, isClosed, liveReplies }: DebatePostIte
 
 interface DebateCardProps {
   debate: DebateView;
-  onClosed?: (debateId: number) => void;
+  /** Appelé après une fermeture, pour relire le salon. */
+  onChanged?: () => void;
 }
 
-export function DebateCard({ debate, onClosed }: DebateCardProps) {
+export function DebateCard({ debate, onChanged }: DebateCardProps) {
   const supabase = useMemo(() => createClient(), []);
   const { requireAuth, isAdmin } = useAuth();
-  const [isActive, setIsActive] = useState(debate.is_active);
   const [posts, setPosts] = useState(debate.posts);
   const [content, setContent] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [closing, setClosing] = useState(false);
   const [showAllPosts, setShowAllPosts] = useState(false);
-  const [liveRepliesByParent, setLiveRepliesByParent] = useState<Record<number, DebatePostView[]>>(
-    {},
-  );
+  const [threads, setThreads] = useState<Threads<DebatePostView>>({});
 
-  const postIdsRef = useRef(new Set(posts.map((p) => p.id)));
+  const refreshRunRef = useRef(0);
   const profileCacheRef = useRef(new Map<string, ProfileView>());
 
-  useEffect(() => {
-    postIdsRef.current = new Set(posts.map((p) => p.id));
-  }, [posts]);
-
-  const isClosed = !isActive;
+  const isClosed = !debate.is_active;
   const visiblePosts = showAllPosts ? posts : posts.slice(0, DEBATE_POSTS_PREVIEW);
   const hiddenCount = posts.length - visiblePosts.length;
 
@@ -202,80 +177,53 @@ export function DebateCard({ debate, onClosed }: DebateCardProps) {
     [supabase],
   );
 
-  const handleNewRow = useCallback(
-    async (row: {
-      id: number;
-      debate_id: number;
-      user_id: string;
-      content: string;
-      created_at: string;
-      parent_id?: number | null;
-    }) => {
-      if (row.debate_id !== debate.id) return;
-      if (postIdsRef.current.has(row.id)) return;
+  /** Relit les prises de position et les fils dépliés, à chaque connexion au direct. */
+  async function refresh() {
+    const run = ++refreshRunRef.current;
+    const known = idsOf(posts);
+    try {
+      const [fresh, updateThreads] = await Promise.all([
+        fetchDebatePostsClient(debate.id),
+        rereadThreads(threads, fetchDebateRepliesClient),
+      ]);
+      if (run !== refreshRunRef.current) return;
+      setPosts((prev) => mergeById(fresh, arrivedSince(prev, fresh, known)));
+      setThreads(updateThreads);
+    } catch {
+      // Lecture impossible : le débat affiché reste en place jusqu'à la prochaine relecture.
+    }
+  }
+  const requestRefresh = useCoalesced(() => void refresh());
 
-      const profile = await fetchProfile(row.user_id);
-      const view = mapDebatePostRow(
-        {
-          id: row.id,
-          debate_id: row.debate_id,
-          user_id: row.user_id,
-          content: row.content,
-          created_at: row.created_at,
-          parent_id: row.parent_id ?? null,
-        },
-        new Map([[profile.id, profile]]),
-      );
+  async function handleNewRow(row: DebatePostRow) {
+    // Le nombre de réponses se relit : compter ici compterait deux fois une réponse déjà lue.
+    if (row.parent_id != null) requestRefresh();
 
-      if (row.parent_id != null) {
-        setPosts((prev) =>
-          prev.map((p) =>
-            p.id === row.parent_id ? { ...p, reply_count: p.reply_count + 1 } : p,
-          ),
-        );
-        setLiveRepliesByParent((prev) => ({
-          ...prev,
-          [row.parent_id!]: [...(prev[row.parent_id!] ?? []), view],
-        }));
-        return;
-      }
+    const profile = await fetchProfile(row.user_id);
+    const post = mapDebatePostRow(row, new Map([[profile.id, profile]]));
+    if (post.parent_id === null) {
+      setPosts((prev) => mergeById(prev, [post]));
+      return;
+    }
+    const parentId = post.parent_id;
+    setThreads((prev) => (prev[parentId] ? { ...prev, [parentId]: mergeById(prev[parentId], [post]) } : prev));
+  }
 
-      postIdsRef.current.add(row.id);
-      setPosts((prev) => mergePosts(prev, [view]));
-    },
-    [debate.id, fetchProfile],
+  const tables = useMemo<LiveTable[]>(
+    () => [{ table: "debate_posts", event: "INSERT", filter: `debate_id=eq.${debate.id}` }],
+    [debate.id],
+  );
+  useLiveChannel(
+    `debate-posts-${debate.id}`,
+    tables,
+    (change) => void handleNewRow(change.new as DebatePostRow),
+    requestRefresh,
   );
 
-  useEffect(() => {
-    const channel = supabase
-      .channel(`debate-posts-${debate.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "debate_posts",
-          filter: `debate_id=eq.${debate.id}`,
-        },
-        (payload) => {
-          void handleNewRow(
-            payload.new as {
-              id: number;
-              debate_id: number;
-              user_id: string;
-              content: string;
-              created_at: string;
-              parent_id?: number | null;
-            },
-          );
-        },
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [supabase, debate.id, handleNewRow]);
+  async function loadReplies(postId: number) {
+    const replies = await fetchDebateRepliesClient(postId);
+    setThreads((prev) => ({ ...prev, [postId]: replies }));
+  }
 
   async function handleSubmit() {
     const trimmed = content.trim();
@@ -311,8 +259,7 @@ export function DebateCard({ debate, onClosed }: DebateCardProps) {
       return;
     }
 
-    setIsActive(false);
-    onClosed?.(debate.id);
+    onChanged?.();
   }
 
   return (
@@ -346,7 +293,8 @@ export function DebateCard({ debate, onClosed }: DebateCardProps) {
               post={post}
               debateId={debate.id}
               isClosed={isClosed}
-              liveReplies={liveRepliesByParent[post.id]}
+              replies={threads[post.id]}
+              onLoadReplies={loadReplies}
             />
           ))
         )}

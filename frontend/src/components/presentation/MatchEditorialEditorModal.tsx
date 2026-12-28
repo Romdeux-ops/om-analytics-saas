@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Modal } from "@/src/components/ui/Modal";
 import type { EditorialOverrides, MatchEditorialPreview } from "@/src/lib/data/match-preview";
 import type { KeyPlayer, Tendency } from "@/src/lib/preview/compose";
+import { cn } from "@/src/lib/ui/cn";
 import { fullTeamName, isOmTeam } from "@/src/lib/ui/teams";
 import { saveMatchEditorialAction, resetMatchEditorialAction } from "@/src/app/actions/match";
 
@@ -27,6 +28,16 @@ const TABS = [
   { id: "coaches", label: "06 · Coachs" },
 ] as const;
 
+/** Un libellé et son champ : cliquer sur l'un active l'autre. */
+function Field({ label, muted = false, children }: { label: string; muted?: boolean; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className={cn("label mb-1.5 block", muted && "text-ink/50")}>{label}</span>
+      {children}
+    </label>
+  );
+}
+
 export function MatchEditorialEditorModal({
   open,
   onClose,
@@ -37,6 +48,7 @@ export function MatchEditorialEditorModal({
   homeCoach,
   awayCoach,
 }: MatchEditorialEditorModalProps) {
+  const fieldId = useId();
   const [activeTab, setActiveTab] = useState<(typeof TABS)[number]["id"]>("article");
 
   const [headline, setHeadline] = useState(editorial.headline);
@@ -181,8 +193,7 @@ export function MatchEditorialEditorModal({
 
         {activeTab === "article" && (
           <div className="no-scrollbar max-h-[50vh] space-y-4 overflow-y-auto pr-1">
-            <div>
-              <label className="label mb-1.5 block">Titre principal</label>
+            <Field label="Titre principal">
               <input
                 type="text"
                 value={headline}
@@ -190,9 +201,8 @@ export function MatchEditorialEditorModal({
                 placeholder="Ex: OM — ESTAC : le choc sous haute tension"
                 className="field"
               />
-            </div>
-            <div>
-              <label className="label mb-1.5 block">Sous-titre / Enjeux</label>
+            </Field>
+            <Field label="Sous-titre / Enjeux">
               <textarea
                 rows={3}
                 value={subheadline}
@@ -200,7 +210,7 @@ export function MatchEditorialEditorModal({
                 placeholder="Respectivement 4e et 12e de Ligue 1…"
                 className="field leading-relaxed"
               />
-            </div>
+            </Field>
           </div>
         )}
 
@@ -222,7 +232,9 @@ export function MatchEditorialEditorModal({
             {paragraphs.map((p, i) => (
               <div key={i} className="border border-ink p-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="label text-ink/50">Paragraphe {i + 1}</span>
+                  <label htmlFor={`${fieldId}-paragraph-${i}`} className="label text-ink/50">
+                    Paragraphe {i + 1}
+                  </label>
                   {paragraphs.length > 1 && (
                     <button
                       type="button"
@@ -234,6 +246,7 @@ export function MatchEditorialEditorModal({
                   )}
                 </div>
                 <textarea
+                  id={`${fieldId}-paragraph-${i}`}
                   rows={4}
                   value={p}
                   onChange={(e) => {
@@ -256,8 +269,11 @@ export function MatchEditorialEditorModal({
             </p>
             {tacticalKeys.map((k, i) => (
               <div key={i} className="space-y-2 border border-ink p-3">
-                <span className="label text-ink/50">Clé {String(i + 1).padStart(2, "0")}</span>
+                <label htmlFor={`${fieldId}-key-${i}`} className="label block text-ink/50">
+                  Clé {String(i + 1).padStart(2, "0")}
+                </label>
                 <input
+                  id={`${fieldId}-key-${i}`}
                   type="text"
                   value={k.title}
                   onChange={(e) => {
@@ -270,6 +286,7 @@ export function MatchEditorialEditorModal({
                 />
                 <textarea
                   rows={2}
+                  aria-label={`Description de la clé ${i + 1}`}
                   value={k.description}
                   onChange={(e) => {
                     const next = [...tacticalKeys];
@@ -291,10 +308,13 @@ export function MatchEditorialEditorModal({
                 [omName, keyPlayer, setKeyPlayer],
                 [opponentName, opponentKeyPlayer, setOpponentKeyPlayer],
               ] as const
-            ).map(([team, player, setPlayer]) => (
+            ).map(([team, player, setPlayer], i) => (
               <div key={team} className="space-y-2 border border-ink p-3">
-                <span className="label text-ink/50">{fullTeamName(team)}</span>
+                <label htmlFor={`${fieldId}-player-${i}`} className="label block text-ink/50">
+                  {fullTeamName(team)}
+                </label>
                 <input
+                  id={`${fieldId}-player-${i}`}
                   type="text"
                   aria-label={`Joueur à suivre, ${team}`}
                   value={player.name}
@@ -326,8 +346,7 @@ export function MatchEditorialEditorModal({
                 [awayTeamName, coachAway, setCoachAway],
               ] as const
             ).map(([team, value, setValue]) => (
-              <label key={team} className="block">
-                <span className="label mb-1.5 block">{fullTeamName(team)}</span>
+              <Field key={team} label={fullTeamName(team)}>
                 <input
                   type="text"
                   value={value}
@@ -335,7 +354,7 @@ export function MatchEditorialEditorModal({
                   placeholder="Nom de l'entraîneur"
                   className="field"
                 />
-              </label>
+              </Field>
             ))}
           </div>
         )}
@@ -345,8 +364,7 @@ export function MatchEditorialEditorModal({
             <div className="space-y-3 border border-ink p-3">
               <p className="label">1 · N · 2</p>
               <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="label mb-1 block text-ink/50">1 (%)</label>
+                <Field label="1 (%)" muted>
                   <input
                     type="number"
                     min="0"
@@ -355,9 +373,8 @@ export function MatchEditorialEditorModal({
                     onChange={(e) => setTendency({ ...tendency, homeWinPct: Number(e.target.value) })}
                     className="field tabular"
                   />
-                </div>
-                <div>
-                  <label className="label mb-1 block text-ink/50">N (%)</label>
+                </Field>
+                <Field label="N (%)" muted>
                   <input
                     type="number"
                     min="0"
@@ -366,9 +383,8 @@ export function MatchEditorialEditorModal({
                     onChange={(e) => setTendency({ ...tendency, drawPct: Number(e.target.value) })}
                     className="field tabular"
                   />
-                </div>
-                <div>
-                  <label className="label mb-1 block text-ink/50">2 (%)</label>
+                </Field>
+                <Field label="2 (%)" muted>
                   <input
                     type="number"
                     min="0"
@@ -377,10 +393,9 @@ export function MatchEditorialEditorModal({
                     onChange={(e) => setTendency({ ...tendency, awayWinPct: Number(e.target.value) })}
                     className="field tabular"
                   />
-                </div>
+                </Field>
               </div>
-              <div>
-                <label className="label mb-1 block text-ink/50">Texte du pronostic</label>
+              <Field label="Texte du pronostic" muted>
                 <textarea
                   rows={2}
                   value={tendency.predictionText}
@@ -388,7 +403,7 @@ export function MatchEditorialEditorModal({
                   placeholder="Léger avantage aux locaux…"
                   className="field leading-relaxed"
                 />
-              </div>
+              </Field>
             </div>
           </div>
         )}

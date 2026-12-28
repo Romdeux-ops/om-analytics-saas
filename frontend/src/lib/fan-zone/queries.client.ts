@@ -1,8 +1,27 @@
 import { createClient } from "@/src/lib/supabase/client";
 import { PAGE_SIZE } from "./constants";
-import { buildRoomDebatesViews, enrichDebatePosts, type DebatePostRow } from "./debate-enrichment";
-import { enrichMessages, type MessageRow } from "./message-enrichment";
-import type { DebatePostView, DebateView, MessageFeedPage, MessageView, PollView } from "./types";
+import { buildRoomDebatesViews, enrichDebatePosts, getDebateTopLevelPosts, type DebatePostRow } from "./debate-enrichment";
+import { enrichMessages, fetchEngagement, type Engagement, type MessageRow } from "./message-enrichment";
+import type {
+  DebatePostView,
+  DebateView,
+  MessageFeedPage,
+  MessageView,
+  PollOptionView,
+  PollView,
+  RoomView,
+} from "./types";
+
+export async function fetchActiveRoomsClient(): Promise<RoomView[]> {
+  const { data, error } = await createClient()
+    .from("rooms")
+    .select("id, name, slug, description")
+    .eq("is_active", true)
+    .order("id", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
 
 export async function fetchMessagesPageClient(
   roomId: number,
@@ -53,6 +72,20 @@ export async function fetchMessageRepliesClient(messageId: number): Promise<Mess
 
   if (error) throw new Error(error.message);
   return enrichMessages(supabase, (data ?? []) as MessageRow[], user?.id);
+}
+
+export async function fetchEngagementClient(messageIds: number[], userId?: string): Promise<Map<number, Engagement>> {
+  return fetchEngagement(createClient(), messageIds, userId);
+}
+
+export async function fetchPollCountsClient(pollId: number): Promise<Pick<PollOptionView, "id" | "vote_count">[]> {
+  const { data, error } = await createClient().from("poll_options").select("id, vote_count").eq("poll_id", pollId);
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+export async function fetchDebatePostsClient(debateId: number): Promise<DebatePostView[]> {
+  return getDebateTopLevelPosts(createClient(), debateId);
 }
 
 export async function fetchRoomPollsClient(roomId: number): Promise<PollView[]> {
@@ -152,13 +185,15 @@ export async function fetchDebateRepliesClient(postId: number): Promise<DebatePo
   return enrichDebatePosts(supabase, (data ?? []) as DebatePostRow[]);
 }
 
+/** Ce que gèrent les administrateurs dans un salon : ses sondages et ses débats. */
+export async function fetchRoomActivityClient(roomId: number): Promise<{ polls: PollView[]; debates: DebateView[] }> {
+  const [polls, debates] = await Promise.all([fetchRoomPollsClient(roomId), fetchRoomDebatesClient(roomId)]);
+  return { polls, debates };
+}
+
 export async function fetchRoomFeedClient(
   roomId: number,
 ): Promise<{ messages: MessageFeedPage; polls: PollView[]; debates: DebateView[] }> {
-  const [messages, polls, debates] = await Promise.all([
-    fetchMessagesPageClient(roomId),
-    fetchRoomPollsClient(roomId),
-    fetchRoomDebatesClient(roomId),
-  ]);
-  return { messages, polls, debates };
+  const [messages, activity] = await Promise.all([fetchMessagesPageClient(roomId), fetchRoomActivityClient(roomId)]);
+  return { messages, ...activity };
 }

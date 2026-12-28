@@ -34,6 +34,10 @@ export const rooms = pgTable("rooms", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  // Signal du direct : avance avec le salon, ses sondages et ses débats (déclencheur `touch_room`).
+  changedAt: timestamp("changed_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 export const messages = pgTable("messages", {

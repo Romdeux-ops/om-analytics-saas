@@ -15,6 +15,16 @@ interface ModalProps {
 export function Modal({ open, onClose, titleId, children, className }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
+  // Au clavier, la fenêtre prend le focus à l'ouverture et le rend à la fermeture.
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    if (!dialogRef.current?.contains(opener)) dialogRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -31,7 +41,7 @@ export function Modal({ open, onClose, titleId, children, className }: ModalProp
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
 
-      if (e.shiftKey && document.activeElement === first) {
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
         e.preventDefault();
         last?.focus();
       } else if (!e.shiftKey && document.activeElement === last) {
@@ -63,8 +73,9 @@ export function Modal({ open, onClose, titleId, children, className }: ModalProp
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         className={cn(
-          "modal-panel relative z-10 w-full max-w-md border border-ink border-t-[6px] bg-paper p-6 shadow-[8px_8px_0_0_var(--ink)]",
+          "modal-panel relative z-10 outline-none w-full max-w-md border border-ink border-t-[6px] bg-paper p-6 shadow-[8px_8px_0_0_var(--ink)]",
           className,
         )}
         onClick={(e) => e.stopPropagation()}
