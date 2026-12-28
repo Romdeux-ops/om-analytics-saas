@@ -31,19 +31,14 @@ const PitchPlayer = memo(function PitchPlayer({
 }) {
   const { player, role, x, y } = slot;
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: "-50%", y: "-40%" }}
-      animate={{ opacity: 1, x: "-50%", y: "-50%" }}
+  const shirt = (
+    <motion.span
+      // Un nouveau joueur au même poste arrive en fondu, sans remplacer le bouton qui porte le focus.
+      key={player.id}
+      initial={{ opacity: 0, y: "10%" }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.03, duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-      onClick={() => isEditable && onSlotClick?.(index, slot)}
-      className={cn("group/player absolute flex flex-col items-center gap-1", isEditable && "z-20 cursor-pointer")}
-      style={{
-        left: `${x}%`,
-        // y part du but (5) vers l'attaque (80) : on le retourne pour mettre le gardien en bas,
-        // sinon la gauche du joueur se retrouve à droite de l'écran.
-        top: `${95 - y}%`,
-      }}
+      className="flex flex-col items-center gap-1"
     >
       <span
         className={cn(
@@ -59,7 +54,32 @@ const PitchPlayer = memo(function PitchPlayer({
         {player.shortName}
       </span>
       <span className="text-[8px] font-bold uppercase tracking-wider text-ink/50">{role}</span>
-    </motion.div>
+    </motion.span>
+  );
+
+  return (
+    <div
+      className={cn("group/player absolute -translate-x-1/2 -translate-y-1/2", isEditable && "z-20")}
+      style={{
+        left: `${x}%`,
+        // y part du but (5) vers l'attaque (80) : on le retourne pour mettre le gardien en bas,
+        // sinon la gauche du joueur se retrouve à droite de l'écran.
+        top: `${95 - y}%`,
+      }}
+    >
+      {isEditable ? (
+        <button
+          type="button"
+          onClick={() => onSlotClick?.(index, slot)}
+          aria-label={`Remplacer ${player.displayName || player.shortName}, poste ${role}`}
+          className="block cursor-pointer"
+        >
+          {shirt}
+        </button>
+      ) : (
+        shirt
+      )}
+    </div>
   );
 });
 
@@ -124,18 +144,16 @@ export const LineupPitch = memo(function LineupPitch({
 
       <div className="relative aspect-[3/4] w-full overflow-hidden border border-ink bg-paper-2">
         <PitchBackground />
-        <AnimatePresence>
-          {lineup.starters.map((slot, i) => (
-            <PitchPlayer
-              key={slot.player.id || i}
-              slot={slot}
-              teamName={teamName}
-              index={i}
-              isEditable={isEditable}
-              onSlotClick={onSlotClick}
-            />
-          ))}
-        </AnimatePresence>
+        {lineup.starters.map((slot, i) => (
+          <PitchPlayer
+            key={i}
+            slot={slot}
+            teamName={teamName}
+            index={i}
+            isEditable={isEditable}
+            onSlotClick={onSlotClick}
+          />
+        ))}
       </div>
     </div>
   );

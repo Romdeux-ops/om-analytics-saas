@@ -15,7 +15,7 @@ import { getLigue1HeadToHead } from "@/src/lib/data/head-to-head";
 import { composePreview, styleOf, type TeamSheet } from "@/src/lib/preview/compose";
 import { buildLeague, buildTeamProfile, type SeasonMatch } from "@/src/lib/preview/season-stats";
 import { formAtKickoff, leaguePhaseOf, standingsAtKickoff } from "@/src/lib/match/at-kickoff";
-import { matchMoment, type MatchMoment } from "@/src/lib/match/phase";
+import { matchesAhead, matchMoment, type MatchMoment } from "@/src/lib/match/phase";
 import { buildMatchReport, type MatchReport } from "@/src/lib/match/report";
 import { hasKickedOff } from "@/src/lib/predictions/window";
 import { getUpcomingMatches } from "@/src/lib/data/matches";
@@ -239,8 +239,7 @@ export async function getMatchPresentationData(
   // 3. Corrections du staff sur les textes (celles des compositions sont déjà appliquées)
   const overrides = readOverrides(customization?.customEditorial);
 
-  // Un match commencé reste « à jouer » en base jusqu'à la synchro : ce n'est plus le prochain.
-  const nextMatch = upcomingMatches.find((m) => !hasKickedOff(m));
+  const [nextMatch] = matchesAhead(upcomingMatches);
   const isNextMatch = !isCup && !match.postponed && !kickedOff && (nextMatch ? nextMatch.id === match.id : true);
 
   // 4. Modèle de prédiction : Ligue 1 uniquement. Hors Ligue 1 (Europe, coupe), aucune force

@@ -3,10 +3,10 @@ import type { DebateView } from "@/src/lib/fan-zone/types";
 
 interface DebateListProps {
   debates: DebateView[];
-  onDebateClosed?: (debateId: number) => void;
+  onChanged?: () => void;
 }
 
-export function DebateList({ debates, onDebateClosed }: DebateListProps) {
+export function DebateList({ debates, onChanged }: DebateListProps) {
   if (!debates.length) return null;
 
   return (
@@ -16,7 +16,7 @@ export function DebateList({ debates, onDebateClosed }: DebateListProps) {
         <span className="label text-ink/50">{debates.filter((d) => d.is_active).length} en cours</span>
       </h2>
       {debates.map((debate) => (
-        <DebateCard key={debate.id} debate={debate} onClosed={onDebateClosed} />
+        <DebateCard key={debate.id} debate={debate} onChanged={onChanged} />
       ))}
     </section>
   );

@@ -1,12 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import { MoreHorizontal, Pin, Trash2 } from "lucide-react";
 import { cn } from "@/src/lib/ui/cn";
 import { useAuth } from "@/src/components/auth/AuthProvider";
 import { MessageActions } from "@/src/components/fan-zone/MessageActions";
 import { ReplyComposer } from "@/src/components/fan-zone/ReplyComposer";
-import { fetchMessageRepliesClient } from "@/src/lib/fan-zone/queries.client";
 import {
   createReplyAction,
   toggleLikeAction,
@@ -53,20 +52,6 @@ function applyEmojiOptimistic(
   return { reactions: next, user_reaction: emoji };
 }
 
-function mergeReplies(existing: MessageView[], incoming: MessageView[]): MessageView[] {
-  const ids = new Set(existing.map((r) => r.id));
-  const merged = [...existing];
-  for (const reply of incoming) {
-    if (!ids.has(reply.id)) {
-      merged.push(reply);
-      ids.add(reply.id);
-    }
-  }
-  return merged.sort(
-    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  );
-}
-
 type Engagement = Pick<MessageView, "like_count" | "user_liked" | "reactions" | "user_reaction">;
 
 /** Réaction affichée avant que le fil ne la relise. Elle ne vaut que pour la version du message qu'elle complète. */
@@ -78,31 +63,28 @@ interface EngagementOverride {
 const overrideFor = (override: EngagementOverride | null, message: MessageView) =>
   override?.base === message ? override.values : {};
 
-const NO_IDS: ReadonlySet<number> = new Set();
-
 interface MessageCardProps {
   message: MessageView;
   roomId: number;
   compact?: boolean;
-  liveReplies?: MessageView[];
-  /** Réponses supprimées pendant la visite. */
-  deletedIds?: ReadonlySet<number>;
+  /** Réponses, tenues à jour par le fil une fois lues. */
+  replies?: MessageView[];
+  onLoadReplies?: (messageId: number) => Promise<void>;
   onDeleted?: (messageId: number) => void;
-  onPinned?: (messageId: number, pinned: boolean) => void;
+  onPinned?: () => void;
 }
 
 export function MessageCard({
   message,
   roomId,
   compact = false,
-  liveReplies = [],
-  deletedIds = NO_IDS,
+  replies = [],
+  onLoadReplies,
   onDeleted,
   onPinned,
 }: MessageCardProps) {
   const { isAdmin } = useAuth();
   const [engagementOverride, setEngagementOverride] = useState<EngagementOverride | null>(null);
-  const [replies, setReplies] = useState<MessageView[]>([]);
   const [repliesOpen, setRepliesOpen] = useState(false);
   const [showAllReplies, setShowAllReplies] = useState(false);
   const [replyComposerOpen, setReplyComposerOpen] = useState(false);
@@ -113,25 +95,19 @@ export function MessageCard({
   const displayMessage = { ...message, ...overrideFor(engagementOverride, message) };
   const { profile, content, created_at, pending } = displayMessage;
 
-  const allReplies = useMemo(
-    () => mergeReplies(replies, liveReplies).filter((r) => !deletedIds.has(r.id)),
-    [replies, liveReplies, deletedIds],
-  );
-
-  const loadReplies = useCallback(async () => {
+  async function loadReplies() {
     setLoadingReplies(true);
     try {
-      const data = await fetchMessageRepliesClient(message.id);
-      setReplies(data);
+      await onLoadReplies?.(message.id);
     } finally {
       setLoadingReplies(false);
     }
-  }, [message.id]);
+  }
 
   async function handleOpenReplies() {
     setRepliesOpen(true);
     setShowAllReplies(false);
-    if (displayMessage.reply_count > allReplies.length) {
+    if (displayMessage.reply_count > replies.length) {
       await loadReplies();
     }
   }
@@ -193,11 +169,11 @@ export function MessageCard({
     const result = await pinMessageAction(message.id, nextPinned);
     setAdminLoading(false);
     setAdminMenuOpen(false);
-    if (result.ok) onPinned?.(message.id, nextPinned);
+    if (result.ok) onPinned?.();
   }
 
-  const visibleReplies = showAllReplies ? allReplies : allReplies.slice(0, REPLIES_PREVIEW);
-  const hiddenReplyCount = allReplies.length - REPLIES_PREVIEW;
+  const visibleReplies = showAllReplies ? replies : replies.slice(0, REPLIES_PREVIEW);
+  const hiddenReplyCount = replies.length - REPLIES_PREVIEW;
 
   // Banderole légèrement de travers, de façon stable pour un même message
   const tilt = compact ? 0 : ((Math.abs(message.id * 37) % 5) - 2) * 0.35;
@@ -334,7 +310,7 @@ export function MessageCard({
                 <div className="h-10 animate-pulse bg-ink/10" />
                 <div className="h-10 animate-pulse bg-ink/5" />
               </div>
-            ) : allReplies.length === 0 ? (
+            ) : replies.length === 0 ? (
               <p className="editorial text-base text-ink/55">Aucune réponse pour l&apos;instant.</p>
             ) : (
               <>

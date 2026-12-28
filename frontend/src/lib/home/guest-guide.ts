@@ -5,7 +5,7 @@
 import type { MatchView } from "@om/db";
 import type { ModelParams } from "@om/match-model";
 import { resolveTeamName } from "@/src/lib/data/lineup";
-import { hasKickedOff } from "@/src/lib/predictions/window";
+import { matchesAhead } from "@/src/lib/match/phase";
 import { isOmTeam } from "@/src/lib/ui/teams";
 
 export type GuideMatch = Pick<
@@ -30,14 +30,9 @@ function posterOf(match: GuideMatch): string {
     .join(POSTER_DASH);
 }
 
-/** Ni commencé, ni reporté : un report garde son ancienne date, et la nouvelle n'est pas connue. */
-const isAhead = (match: GuideMatch, now: number) => !match.postponed && !hasKickedOff(match, now);
-
 /**
  * @param toPredict match proposé par la page des pronos (`getNextMatchToPredict`), toutes compétitions.
  * @param simulable matchs ouverts au simulateur (`getUpcomingMatches`), dans l'ordre du calendrier : ni Coupe, ni report.
- *
- * Les deux listes peuvent dater de quelques secondes : un match commencé ou reporté entre-temps est écarté ici.
  */
 export function guideActions(
   toPredict: GuideMatch | null,
@@ -45,7 +40,7 @@ export function guideActions(
   now = Date.now(),
 ): GuideAction[] {
   const actions: GuideAction[] = [];
-  const predicted = toPredict && isAhead(toPredict, now) ? toPredict : null;
+  const [predicted] = matchesAhead(toPredict ? [toPredict] : [], now);
   if (predicted) {
     actions.push({
       id: "predict",
@@ -55,8 +50,7 @@ export function guideActions(
     });
   }
 
-  // Même règle que la page du match : seul le premier match simulable non commencé est ouvert.
-  const simulated = simulable.find((match) => isAhead(match, now));
+  const [simulated] = matchesAhead(simulable, now);
   if (simulated) {
     actions.push({
       id: "simulate",

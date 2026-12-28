@@ -1,23 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { createClient } from "@/src/lib/supabase/client";
 import { useAuth } from "@/src/components/auth/AuthProvider";
-import { fetchMessagesPageClient } from "@/src/lib/fan-zone/queries.client";
-import { aggregateLikes, aggregateReactions, mapMessageRow } from "@/src/lib/fan-zone/message-enrichment";
+import { PAGE_SIZE } from "@/src/lib/fan-zone/constants";
+import { useCoalesced, useLiveChannel, type LiveChange, type LiveTable } from "@/src/lib/fan-zone/live";
+import { arrivedSince, idsOf, mergeById, rereadThreads, type Threads } from "@/src/lib/fan-zone/merge";
+import {
+  fetchEngagementClient,
+  fetchMessageRepliesClient,
+  fetchMessagesPageClient,
+} from "@/src/lib/fan-zone/queries.client";
+import { mapMessageRow, type MessageRow } from "@/src/lib/fan-zone/message-enrichment";
 import { MessageCard } from "@/src/components/fan-zone/MessageCard";
 import { MessageComposer } from "@/src/components/fan-zone/MessageComposer";
 import { Button } from "@/src/components/ui/Button";
 import type { MessageView, PostedMessage, ProfileView } from "@/src/lib/fan-zone/types";
 
-function sortFeedMessages(msgs: MessageView[]): MessageView[] {
-  return [...msgs].sort((a, b) => {
-    const pinA = a.is_pinned ? 1 : 0;
-    const pinB = b.is_pinned ? 1 : 0;
-    if (pinA !== pinB) return pinB - pinA;
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-  });
-}
+const feedTables = (roomId: number): LiveTable[] => [
+  { table: "messages", event: "INSERT", filter: `room_id=eq.${roomId}` },
+  { table: "messages", event: "UPDATE", filter: `room_id=eq.${roomId}` },
+  { table: "messages", event: "DELETE" },
+  { table: "message_reactions" },
+  { table: "message_likes" },
+];
 
 interface MessageFeedProps {
   roomId: number;
@@ -29,23 +35,17 @@ export function MessageFeed({ roomId, initialMessages, initialCursor }: MessageF
   const supabase = useMemo(() => createClient(), []);
   const { user } = useAuth();
   const [messages, setMessages] = useState<MessageView[]>(initialMessages);
+  const [threads, setThreads] = useState<Threads<MessageView>>({});
   const [cursor, setCursor] = useState<string | null>(initialCursor);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  const [reconnecting, setReconnecting] = useState(false);
-  const [liveRepliesByParent, setLiveRepliesByParent] = useState<Record<number, MessageView[]>>({});
 
   /** Messages et réponses supprimés pendant la visite, ici ou par un autre administrateur. */
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<number>>(new Set());
 
-  const messagesRef = useRef(initialMessages);
   const profileCacheRef = useRef(new Map<string, ProfileView>());
-  const pendingEngagementRef = useRef(new Set<number>());
-  const engagementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
+  const staleEngagementRef = useRef(new Set<number>());
+  const refreshRunRef = useRef(0);
 
   const fetchProfile = useCallback(
     async (userId: string): Promise<ProfileView> => {
@@ -71,198 +71,93 @@ export function MessageFeed({ roomId, initialMessages, initialCursor }: MessageF
     [supabase],
   );
 
-  const buildReplyView = useCallback(
-    async (row: {
-      id: number;
-      room_id: number;
-      user_id: string;
-      content: string;
-      created_at: string;
-      parent_id: number;
-    }): Promise<MessageView> => {
-      const profile = await fetchProfile(row.user_id);
-      return mapMessageRow(
-        {
-          id: row.id,
-          room_id: row.room_id,
-          parent_id: row.parent_id,
-          user_id: row.user_id,
-          content: row.content,
-          created_at: row.created_at,
-        },
-        new Map([[profile.id, profile]]),
-      );
-    },
-    [fetchProfile],
-  );
-
-  const handleNewRow = useCallback(
-    async (row: {
-      id: number;
-      room_id: number;
-      user_id: string;
-      content: string;
-      created_at: string;
-      parent_id?: number | null;
-    }) => {
-      if (row.room_id !== roomId) return;
-
-      if (row.parent_id != null) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === row.parent_id ? { ...m, reply_count: m.reply_count + 1 } : m,
-          ),
-        );
-
-        const reply = await buildReplyView({
-          ...row,
-          parent_id: row.parent_id,
-        });
-
-        setLiveRepliesByParent((prev) => ({
-          ...prev,
-          [row.parent_id!]: [...(prev[row.parent_id!] ?? []), reply],
-        }));
-        return;
-      }
-
-      const profile = await fetchProfile(row.user_id);
-      const newMessage: MessageView = {
-        id: row.id,
-        room_id: row.room_id,
-        parent_id: null,
-        user_id: row.user_id,
-        content: row.content,
-        created_at: row.created_at,
-        profile,
-        like_count: 0,
-        user_liked: false,
-        reactions: [],
-        user_reaction: null,
-        reaction_ids: [],
-        reply_count: 0,
-        is_pinned: false,
-      };
-
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === newMessage.id)) return prev;
-        if (
-          prev.some(
-            (m) => m.pending && m.content === newMessage.content && m.user_id === newMessage.user_id,
-          )
-        ) {
-          return prev.map((m) =>
-            m.pending && m.content === newMessage.content ? newMessage : m,
-          );
-        }
-        return [newMessage, ...prev];
-      });
-    },
-    [roomId, fetchProfile, buildReplyView],
-  );
-
-  const refreshMessageEngagement = useCallback(
-    async (messageId: number) => {
-      const [{ data: reactionRows }, { data: likeRows }] = await Promise.all([
-        supabase
-          .from("message_reactions")
-          .select("id, message_id, emoji, user_id")
-          .eq("message_id", messageId),
-        supabase.from("message_likes").select("message_id, user_id").eq("message_id", messageId),
+  /** Relit tout ce qui est affiché : à chaque connexion au direct, et quand un épinglage change l'ordre du fil. */
+  async function refresh() {
+    const run = ++refreshRunRef.current;
+    const known = idsOf(messages);
+    try {
+      const [page, updateThreads] = await Promise.all([
+        fetchMessagesPageClient(roomId, undefined, Math.max(PAGE_SIZE, messages.length)),
+        rereadThreads(threads, fetchMessageRepliesClient),
       ]);
+      if (run !== refreshRunRef.current) return;
+      setMessages((prev) => [...arrivedSince(prev, page.messages, known), ...page.messages]);
+      setCursor(page.nextCursor);
+      setThreads(updateThreads);
+    } catch {
+      // Lecture impossible : le fil affiché reste en place jusqu'à la prochaine relecture.
+    }
+  }
 
-      const engagement = {
-        ...aggregateReactions(reactionRows ?? [], [messageId], user?.id).get(messageId),
-        ...aggregateLikes(likeRows ?? [], [messageId], user?.id).get(messageId),
-      };
+  /** Relit « j'aime », réactions et nombre de réponses des messages signalés, réponses dépliées comprises. */
+  async function refreshEngagement() {
+    const ids = [...staleEngagementRef.current];
+    staleEngagementRef.current.clear();
+    const fresh = await fetchEngagementClient(ids, user?.id);
+    const update = (m: MessageView) => (fresh.has(m.id) ? { ...m, ...fresh.get(m.id) } : m);
+    setMessages((prev) => prev.map(update));
+    setThreads((prev) => Object.fromEntries(Object.entries(prev).map(([id, replies]) => [id, replies.map(update)])));
+  }
 
-      setMessages((prev) =>
-        prev.map((m) => (m.id === messageId ? { ...m, ...engagement } : m)),
-      );
-    },
-    [supabase, user],
-  );
+  const requestRefresh = useCoalesced(() => void refresh());
+  const requestEngagement = useCoalesced(() => void refreshEngagement());
 
-  const scheduleEngagementRefresh = useCallback(
-    (messageId: number) => {
-      if (!messagesRef.current.some((m) => m.id === messageId)) return;
+  function markStale(ids: readonly number[]) {
+    if (ids.length === 0) return;
+    ids.forEach((id) => staleEngagementRef.current.add(id));
+    requestEngagement();
+  }
 
-      pendingEngagementRef.current.add(messageId);
-      if (engagementTimerRef.current) clearTimeout(engagementTimerRef.current);
+  async function handleNewRow(row: MessageRow) {
+    if (row.parent_id != null && messages.some((m) => m.id === row.parent_id)) markStale([row.parent_id]);
 
-      engagementTimerRef.current = setTimeout(async () => {
-        const ids = [...pendingEngagementRef.current];
-        pendingEngagementRef.current.clear();
-        await Promise.all(ids.map((id) => refreshMessageEngagement(id)));
-      }, 150);
-    },
-    [refreshMessageEngagement],
-  );
+    const profile = await fetchProfile(row.user_id);
+    const message = mapMessageRow(row, new Map([[profile.id, profile]]));
 
-  const handleMessageDeleted = useCallback((messageId: number) => {
+    if (message.parent_id !== null) {
+      const parentId = message.parent_id;
+      // Fil replié : ses réponses seront lues à l'ouverture.
+      setThreads((prev) => (prev[parentId] ? { ...prev, [parentId]: mergeById(prev[parentId], [message]) } : prev));
+      return;
+    }
+
+    setMessages((prev) => {
+      if (prev.some((m) => m.id === message.id)) return prev;
+      const isSent = (m: MessageView) => m.pending && m.content === message.content && m.user_id === message.user_id;
+      return prev.some(isSent) ? prev.map((m) => (isSent(m) ? message : m)) : [message, ...prev];
+    });
+  }
+
+  function handleMessageDeleted(messageId: number) {
     setDeletedIds((prev) => new Set(prev).add(messageId));
-  }, []);
+    if (messages.some((m) => m.id === messageId)) return;
+    // Réponse d'un fil replié : le direct n'en donne que l'identifiant, sans dire de quel fil elle vient.
+    const parent = Object.entries(threads).find(([, replies]) => replies.some((r) => r.id === messageId));
+    markStale(parent ? [Number(parent[0])] : messages.filter((m) => !m.pending).map((m) => m.id));
+  }
 
-  useEffect(() => {
-    const channel = supabase
-      .channel(`room-${roomId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: `room_id=eq.${roomId}`,
-        },
-        (payload) => {
-          handleNewRow(payload.new as Parameters<typeof handleNewRow>[0]);
-        },
-      )
-      // Supabase ne filtre pas les suppressions par salon : un identifiant inconnu est sans effet.
-      .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages" }, (payload) => {
-        if (payload.old.id) handleMessageDeleted(payload.old.id);
-      })
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "message_reactions",
-        },
-        (payload) => {
-          // Une suppression ne transmet que la clé de la ligne : ici, l'identifiant de la réaction.
-          const messageId =
-            payload.eventType === "DELETE"
-              ? messagesRef.current.find((m) => m.reaction_ids.includes(payload.old.id))?.id
-              : payload.new.message_id;
-          if (messageId) scheduleEngagementRefresh(messageId);
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "message_likes",
-        },
-        (payload) => {
-          const { message_id } = payload.eventType === "DELETE" ? payload.old : payload.new;
-          if (message_id) scheduleEngagementRefresh(message_id);
-        },
-      )
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          setReconnecting(false);
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          setReconnecting(true);
-        }
-      });
+  function handleChange(change: LiveChange) {
+    if (change.table === "messages") {
+      if (change.eventType === "INSERT") void handleNewRow(change.new as MessageRow);
+      else if (change.eventType === "UPDATE") requestRefresh();
+      else if (change.old.id) handleMessageDeleted(change.old.id);
+      return;
+    }
 
-    return () => {
-      if (engagementTimerRef.current) clearTimeout(engagementTimerRef.current);
-      supabase.removeChannel(channel);
-    };
-  }, [roomId, supabase, handleNewRow, handleMessageDeleted, scheduleEngagementRefresh]);
+    const displayed = [...messages, ...Object.values(threads).flat()];
+    const { id, message_id } = change.eventType === "DELETE" ? change.old : change.new;
+    // Une réaction retirée ne transmet que son propre identifiant ; un « j'aime », celui du message.
+    const target = displayed.find((m) => (message_id ? m.id === message_id : m.reaction_ids.includes(id)));
+    if (target) markStale([target.id]);
+  }
+
+  const tables = useMemo(() => feedTables(roomId), [roomId]);
+  const reconnecting = useLiveChannel(`room-${roomId}`, tables, handleChange, requestRefresh);
+
+  async function loadReplies(messageId: number) {
+    const replies = await fetchMessageRepliesClient(messageId);
+    setThreads((prev) => ({ ...prev, [messageId]: replies }));
+  }
 
   async function loadMore() {
     if (!cursor || loadingMore) return;
@@ -271,7 +166,7 @@ export function MessageFeed({ roomId, initialMessages, initialCursor }: MessageF
     try {
       const page = await fetchMessagesPageClient(roomId, cursor);
       setMessages((prev) => {
-        const ids = new Set(prev.map((m) => m.id));
+        const ids = idsOf(prev);
         const unique = page.messages.filter((m) => !ids.has(m.id));
         return [...prev, ...unique];
       });
@@ -281,17 +176,6 @@ export function MessageFeed({ roomId, initialMessages, initialCursor }: MessageF
     } finally {
       setLoadingMore(false);
     }
-  }
-
-  function handleMessagePinned(messageId: number, pinned: boolean) {
-    setMessages((prev) =>
-      sortFeedMessages(
-        prev.map((m) => ({
-          ...m,
-          is_pinned: m.id === messageId ? pinned : pinned ? false : m.is_pinned,
-        })),
-      ),
-    );
   }
 
   function handleOptimisticPost(message: MessageView) {
@@ -342,10 +226,10 @@ export function MessageFeed({ roomId, initialMessages, initialCursor }: MessageF
               key={message.id}
               message={message}
               roomId={roomId}
-              liveReplies={liveRepliesByParent[message.id]}
-              deletedIds={deletedIds}
+              replies={threads[message.id]?.filter((r) => !deletedIds.has(r.id))}
+              onLoadReplies={loadReplies}
               onDeleted={handleMessageDeleted}
-              onPinned={handleMessagePinned}
+              onPinned={requestRefresh}
             />
           ))
         )}
@@ -367,4 +251,3 @@ export function MessageFeed({ roomId, initialMessages, initialCursor }: MessageF
     </div>
   );
 }
-
