@@ -48,7 +48,7 @@ export interface PollOptionView {
 
 export interface PollView {
   id: number;
-  room_id: number | null;
+  room_id: number;
   question: string;
   is_active: boolean;
   closes_at: string | null;

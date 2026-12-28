@@ -93,7 +93,9 @@ export const messageLikes = pgTable(
 
 export const polls = pgTable("polls", {
   id: serial("id").primaryKey(),
-  roomId: integer("room_id").references(() => rooms.id, { onDelete: "set null" }),
+  roomId: integer("room_id")
+    .notNull()
+    .references(() => rooms.id, { onDelete: "cascade" }),
   question: text("question").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true })

@@ -90,8 +90,12 @@ await signals("sondage fermé", "UPDATE polls SET is_active = false WHERE id = 8
 await signals("débat ouvert", "INSERT INTO debates (id, room_id, question) VALUES (601, 901, 'Quel onze ?')");
 await signals("débat clos", "UPDATE debates SET is_active = false WHERE id = 601");
 await signals("sondage supprimé", "DELETE FROM polls WHERE id = 801");
-await pg.exec("INSERT INTO polls (room_id, question) VALUES (901, 'Dernier ?')");
+await pg.exec("INSERT INTO polls (id, room_id, question) VALUES (802, 901, 'Dernier ?'); INSERT INTO poll_options (id, poll_id, label) VALUES (703, 802, 'Oui')");
+await signalled(2, "INSERT INTO votes (poll_id, option_id, user_id) VALUES (802, 703, auth.uid())");
 await signals("salon supprimé avec son débat et son sondage : aucun autre salon touché", "DELETE FROM rooms WHERE id = 901", "");
+// Bug d'origine : les sondages d'un salon supprimé restaient en base, sans salon.
+const left = await pg.query("SELECT id FROM polls WHERE id = 802 UNION ALL SELECT id FROM poll_options WHERE poll_id = 802 UNION ALL SELECT id FROM votes WHERE poll_id = 802");
+check("salon supprimé : ses sondages, leurs choix et leurs votes partent avec lui", left.length === 0, `${left.length} ligne(s) restante(s)`);
 check("un supporter ne peut pas signaler un salon", (await signalled(2, "UPDATE rooms SET changed_at = now()")) === "");
 // Une ligne close devient illisible pour un visiteur : diffuser `polls` ou `debates` ne l'avertirait pas.
 const live = (await pg.query<{ name: string }>("SELECT tablename AS name FROM pg_publication_tables WHERE pubname = 'supabase_realtime' ORDER BY 1")).map((t) => t.name).join();
