@@ -23,6 +23,7 @@
     "standings:check-adjustments": "bun scripts/check-point-adjustments.ts",
     "standings:check-zones": "bun run scripts/check-standing-zones.ts",
     "data:audit": "bun --env-file=../../frontend/.env.local run src/data-audit-cli.ts",
+    "press:check": "bun run scripts/check-press.ts",
     "data:check-audit": "bun run scripts/check-data-audit.ts"
   },
   "dependencies": {

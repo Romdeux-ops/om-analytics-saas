@@ -37,17 +37,15 @@ export default function Home() {
         </Suspense>
       </div>
 
-      <div className="mt-16 md:mt-20">
-        <Suspense fallback={<CardSkeleton rows={4} />}>
-          <NewsFeed />
-        </Suspense>
-      </div>
+      <Suspense fallback={<CardSkeleton rows={4} className="mt-16 md:mt-20" />}>
+        <NewsFeed className="mt-16 md:mt-20" />
+      </Suspense>
 
       <footer className="mt-20 border-t-[6px] border-ink pt-4">
         <p className="display text-[clamp(3rem,12vw,11rem)] text-ink">Droit au but.</p>
         <div className="mt-4 flex flex-col justify-between gap-2 border-t border-ink pt-3 sm:flex-row">
           <p className="label text-ink/60">OM Analytics — simulation par modèle statistique</p>
-          <p className="label text-ink/60">Saison {formatSeason()} · Données football-data.org et ESPN</p>
+          <p className="label text-ink/60">Saison {formatSeason()}</p>
         </div>
       </footer>
     </>

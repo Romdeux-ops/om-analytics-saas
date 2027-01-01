@@ -105,12 +105,13 @@ decodes("nommées, casse respectée", "&Eacute;quipe &eacute;lue &laquo;&nbsp;c&
 decodes("une seule passe", "&amp;lt;b&amp;gt; &amp;#xE9; &#38;eacute;", "&lt;b&gt; &#xE9; &eacute;");
 decodes("inconnues ou invalides laissées telles quelles", "&inconnue; &constructor; &#0; &#xD800; &#x110000; &#; OM & PSG", "&inconnue; &constructor; &#0; &#xD800; &#x110000; &#; OM & PSG");
 
-const [plain, cdata] = parseRssItems(`<rss><channel>
-  <item><title>L&#x2019;OM, &#xE9;pisode 2&#xA0;: face &#xE0; Dortmund - La Provence</title><link>https://exemple.test/a?x=1&amp;y=2</link></item>
-  <item><title><![CDATA[L&#039;OM &lt;script&gt; & co]]></title><link>https://exemple.test/b</link><source url="https://exemple.test">L&#039;&Eacute;quipe</source></item>
+const [plain, cdata, ...others] = parseRssItems(`<rss><channel>
+  <item><title>OL - OM&#xA0;: &#xE9;pisode&#xA0;2</title><link>https://exemple.test/a?x=1&amp;y=2</link><enclosure url="https://exemple.test/photo.jpg"/></item>
+  <item><title><![CDATA[L&#039;OM &lt;script&gt; & co]]></title><link>https://exemple.test/b</link></item>
+  <item><title>Sans lien</title></item>
 </channel></rss>`);
-check("flux : titre, source et lien décodés", plain.title === "L’OM, épisode 2 : face à Dortmund" && plain.source === "La Provence" && plain.link === "https://exemple.test/a?x=1&y=2", JSON.stringify(plain));
-check("flux : CDATA décodé, source comprise", cdata.title === "L'OM <script> & co" && cdata.source === "L'Équipe", JSON.stringify(cdata));
+check("flux : titre entier et lien décodés, rien d'autre de repris", JSON.stringify(plain) === JSON.stringify({ title: "OL - OM : épisode 2", link: "https://exemple.test/a?x=1&y=2" }), JSON.stringify(plain));
+check("flux : CDATA décodé, article sans lien écarté", cdata.title === "L'OM <script> & co" && others.length === 0, JSON.stringify(cdata));
 check("flux : une balise décodée s'affiche comme du texte", renderToStaticMarkup(createElement("p", null, cdata.title)) === "<p>L&#x27;OM &lt;script&gt; &amp; co</p>");
 
 // Une liste d'absents vide veut dire « on ne sait pas » : rien pour le lecteur, la saisie pour le staff.

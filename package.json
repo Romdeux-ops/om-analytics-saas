@@ -38,6 +38,7 @@
     "standings:check-adjustments": "bun run --cwd packages/football-sync standings:check-adjustments",
     "standings:check-zones": "bun run --cwd packages/football-sync standings:check-zones",
     "data:audit": "bun run --cwd packages/football-sync data:audit",
+    "press:check": "bun run --cwd packages/football-sync press:check",
     "data:check-audit": "bun run --cwd packages/football-sync data:check-audit"
   }
 }

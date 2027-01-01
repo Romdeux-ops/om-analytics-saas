@@ -6,7 +6,6 @@ import {
   getNewsItemsSince,
   PRESS_MENU_KEEP,
   pruneStalePressArticles,
-  replaceAutoNewsItems,
   upsertFootballSnapshot,
   upsertNewsItems,
   type Db,
@@ -14,7 +13,6 @@ import {
   type SnapshotFixture,
   type SnapshotStanding,
 } from "@om/db";
-import { buildAutoNews, type CompetitionData } from "./auto-news";
 import { europaZone, fetchEspnFixtures, fetchEspnStandings } from "./espn";
 import { fetchEspnRoster } from "./espn-roster";
 import { fetchLigue1, fetchLigue1Coaches } from "./football-data";
@@ -26,17 +24,22 @@ import { syncSquadStats } from "./sync-players";
 import { ESPN_TEAM_IDS, canonicalTeamName } from "./teams";
 
 const DAY = 24 * 60 * 60 * 1000;
-/** Fenêtre de comparaison pour écarter une info déjà publiée par une autre source. */
+/** Fenêtre de comparaison pour écarter une info déjà en base. */
 const DEDUPE_WINDOW = 14 * DAY;
 const NEWS_RETENTION = 14 * DAY;
 const OM = "Marseille";
+
+interface CompetitionData {
+  fixtures: SnapshotFixture[];
+  standings: SnapshotStanding[];
+}
 
 interface SyncJob {
   competition: FootballCompetitionId;
   source: string;
   /** Une compétition sans match (tirage à venir) n'écrase pas les données existantes. */
   allowEmpty: boolean;
-  run: () => Promise<{ fixtures: SnapshotFixture[]; standings: SnapshotStanding[] }>;
+  run: () => Promise<CompetitionData>;
 }
 
 const dryRun = process.argv.includes("--dry-run");
@@ -94,18 +97,6 @@ async function triggerRevalidation(): Promise<void> {
   });
   if (!res.ok) throw new Error(`Revalidation → HTTP ${res.status}`);
   console.log("✓ Cache du site invalidé.");
-}
-
-/** Actus générées depuis les résultats. Sans Ligue 1 fraîche, on garde les précédentes. */
-async function syncAutoNews(
-  db: Db | null,
-  data: Partial<Record<FootballCompetitionId, CompetitionData>>,
-): Promise<number> {
-  const autoNews = buildAutoNews(data);
-  console.log(`✓ actus générées : ${autoNews.length}`);
-  if (!db || !data.ligue1) return 0;
-  await replaceAutoNewsItems(db, autoNews);
-  return autoNews.length;
 }
 
 /**
@@ -271,13 +262,6 @@ async function main() {
         console.warn("⚠ modèle de simulation non régénéré :", error);
       }
     }
-  }
-
-  try {
-    written += await syncAutoNews(db, competitionData);
-  } catch (error) {
-    failures++;
-    console.error("✗ actus générées :", error);
   }
 
   if (written > 0) {

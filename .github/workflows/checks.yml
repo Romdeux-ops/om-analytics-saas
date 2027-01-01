@@ -41,7 +41,7 @@ jobs:
             (cd "packages/$pkg" && bunx tsc --noEmit -p .)
           done
 
-      - name: Contrôles — synchro, entraîneurs, droits, pronos, journal prospectif, fin de saison, effectif, feuilles de match, audit des données
+      - name: Contrôles — synchro, entraîneurs, droits, pronos, journal prospectif, fin de saison, effectif, feuilles de match, audit des données, presse
         run: |
           bun run matches:check-sync
           bun run matches:check-coaches
@@ -50,6 +50,7 @@ jobs:
           bun run standings:check-zones
           bun run standings:check-adjustments
           bun run data:check-audit
+          bun run press:check
           bun run predictions:check-scoring
           bun run model:check-log
           bun run season:check
@@ -68,6 +69,7 @@ jobs:
           bun run scripts/check-calendar.ts
           bun run scripts/check-fan-zone.ts
           bun run scripts/check-guest-guide.ts
+          bun run scripts/check-front-page.ts
           bun run scripts/check-goal-celebration.ts
 
       # Compilation seule (serveur et client), sans pré-rendu : les pages lisent la base au pré-rendu,

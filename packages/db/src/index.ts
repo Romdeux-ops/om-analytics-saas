@@ -43,11 +43,9 @@ export {
   type FootballSnapshot,
 } from "./queries/football";
 export {
-  getLatestNewsItems,
   getNewsItemsByKind,
   getNewsItemsSince,
   upsertNewsItems,
-  replaceAutoNewsItems,
   deleteUnlistedPressArticles,
   deleteExcludedPressArticles,
   pruneStalePressArticles,
@@ -63,7 +61,7 @@ export {
   type Scoreline,
 } from "./prediction-points";
 export {
-  isQualityPressSource,
+  isDisplayablePress,
   isExcludedPressTitle,
   pickDistinctPress,
   titlesAreSimilar,

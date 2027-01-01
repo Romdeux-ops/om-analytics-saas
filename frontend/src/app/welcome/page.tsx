@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SourceCredits } from "@/src/components/layout/SourceCredits";
 import { Reveal } from "@/src/components/ui/Reveal";
 import { WelcomeActions } from "@/src/components/welcome/WelcomeActions";
 
@@ -45,6 +46,7 @@ export default async function WelcomePage({
         <p className="label mt-8 text-ink/40">
           En continuant, vous acceptez les conditions d&apos;utilisation de la plateforme.
         </p>
+        <SourceCredits />
       </main>
     </div>
   );

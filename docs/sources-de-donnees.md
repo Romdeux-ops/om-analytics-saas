@@ -2,6 +2,11 @@
 
 Étude faite le 25/12/2026 sur le commit `21ea086`, avant la mise en ligne. Aucun code n'a été modifié.
 
+> **Fait depuis (28/12/2026)** : Google News et toutes les photos de presse sont retirés du code. Des articles, le site ne
+> garde que le titre et le lien, sans l'extrait. La mention exigée par football-data.org et la liste des autres sources sont
+> au bas de chaque page (`SourceCredits.tsx`). Les sections 2 et 3 décrivent la situation **avant** ces retraits.
+> ESPN reste utilisé, par décision du 26/12/2026.
+
 **Ce document est une lecture des textes par un non-juriste, pas un avis juridique.** Les points à confier à un
 professionnel sont en [section 6](#6-ce-qui-mérite-un-professionnel).
 
@@ -370,13 +375,12 @@ Un appel aux dons, un lien d'affiliation ou un parrainage peut aussi compter com
 >
 > Bonjour,
 >
-> Je prépare un site de supporters [gratuit et sans publicité / financé par la publicité ou des abonnements]. J'aimerais y afficher
-> les titres de votre flux RSS « OM », avec le nom du journal et un lien vers chaque article. Vos mentions légales demandent une autorisation.
+> Je prépare un site de supporters de l'OM, gratuit et sans publicité. J'aimerais y afficher les titres de votre flux RSS « OM »,
+> avec le nom du journal et un lien vers chaque article. Vos mentions légales demandent une autorisation.
 >
-> 1. Autorisez-vous l'affichage des titres et des liens, et leur lecture automatique plusieurs fois par jour ?
-> 2. Autorisez-vous l'extrait fourni dans le flux ? Si oui, sous quelles conditions ?
+> M'autorisez-vous à lire ce flux automatiquement, plusieurs fois par jour, et à afficher ces titres et ces liens ?
 >
-> Je n'afficherais aucune photo sans accord séparé.
+> Je ne reprends ni les extraits ni les photos.
 >
 > Merci d'avance,
 > [Nom]

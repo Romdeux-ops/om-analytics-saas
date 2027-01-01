@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { AppHeader } from "@/src/components/layout/AppHeader";
 import { MatchTicker } from "@/src/components/layout/MatchTicker";
+import { SourceCredits } from "@/src/components/layout/SourceCredits";
 import { MAIN_CONTENT_ID, SkipLink } from "@/src/components/layout/SkipLink";
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
@@ -16,6 +17,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
         <main id={MAIN_CONTENT_ID} tabIndex={-1} className="outline-none!">
           {children}
         </main>
+        <SourceCredits />
       </div>
     </div>
   );
