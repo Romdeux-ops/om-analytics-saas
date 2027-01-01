@@ -23,7 +23,7 @@
 Les objectifs clés sont :
 
 1. **Centralisation de la Data Sportive** : Suivi en direct du calendrier des matchs, du classement de Ligue 1 avec indicateurs de forme, et consultation de l'effectif complet avec statistiques des joueurs.
-2. **Agrégation Automatisée de l'Actualité** : Système de curation de presse et d'articles avec scoring de pertinence et flux continu sans bruit.
+2. **Agrégation Automatisée de l'Actualité** : Titres de presse filtrés, avec un lien vers chaque journal, complétés par des actus écrites à partir des données du site.
 3. **Espace Communautaire (Fan Zone)** : Salons d'échange et sondages interactifs en temps réel pour fédérer la communauté olympienne.
 4. **Expérience UI/UX Haute Performance** : Interface inspirée des codes graphiques de l'OM (bleu ciel, néo-futurisme, bento grid, mode sombre ultra-fluide).
 5. **Prédictions & Simulation Tactique** : Offrir des outils prédictifs basés sur les données réelles et la modélisation statistique.
@@ -50,7 +50,7 @@ Les objectifs clés sont :
 - 📅 **Calendrier & Résultats** : Historique des rencontres, scores finaux et calendrier des prochaines journées de championnat.
 - 🏆 **Classement Dynamique** : Vue complète de la Ligue 1 (points, différence de buts, séries de victoires/nuls/défaites, places européennes et relégation).
 - 👥 **Effectif & Statistiques Joueurs** : Fiches détaillées par poste (Gardiens, Défenseurs, Milieux, Attaquants).
-- 📰 **Flux Presse Intelligent** : Agrégation quotidienne d'actualités avec filtrage et notation de qualité.
+- 📰 **Flux Presse Intelligent** : Titres de La Provence filtrés et sans doublons, vignettes dessinées en code, actus du site pour compléter.
 - 💬 **Fan Zone** : Espaces de discussion et sondages avec votes en direct.
 - 🔐 **Authentification Sécurisée** : Gestion des comptes utilisateurs et profils via Supabase Auth.
 
@@ -182,6 +182,7 @@ L'application sera accessible sur [http://localhost:3000](http://localhost:3000)
 | `bun run season:check-projection` | Contrôle la projection « La course à l'Europe » et sa table, sur une base embarquée |
 | `bun run data:audit` | Compare la base, les instantanés synchronisés et ESPN (calendrier, classement, effectif) et affiche les écarts ; `--out fichier.md` écrit le rapport. Lancé chaque jour par `audit-data.yml`, qui ouvre une issue en cas d'écart |
 | `bun run football:sync:press` | Synchronise et filtre les actualités de presse |
+| `bun run press:check` | Contrôle la synchro de la presse (sources, ni extrait ni photo, purge) sur un flux simulé et une base embarquée |
 
 Sur chaque PR, GitHub Actions lance le lint, TypeScript, les scripts de contrôle et le build (`.github/workflows/checks.yml`). Le contrôle du moteur de simulation (`frontend/scripts/check-simulation.ts`), plus long, ne tourne que si le moteur ou le modèle changent (`.github/workflows/checks-simulation.yml`).
 

@@ -1,7 +1,4 @@
-/**
- * Presse affichée dans le menu. Les formes compactes couvrent les noms Google News
- * (`lequipe.fr`, `BFMTV`, `Franceinfo`…).
- */
+/** Presse que la Une peut afficher. Les formes compactes couvrent les noms de domaine (`lequipe.fr`, `BFMTV`…). */
 const QUALITY_SOURCE_MARKERS = [
   "la provence",
   "laprovence",
@@ -32,7 +29,7 @@ const QUALITY_SOURCE_MARKERS = [
   "franceinfo",
 ];
 
-/** Articles de presse conservés pour le menu, même s'ils sont anciens. */
+/** Articles de presse affichables conservés en base, même s'ils sont anciens. */
 export const PRESS_MENU_KEEP = 5;
 
 /** Jaccard au-dessus duquel deux titres décrivent la même info. */
@@ -99,6 +96,17 @@ export function isQualityPressSource(source: string): boolean {
   return QUALITY_SOURCE_MARKERS.some((marker) => name.includes(marker));
 }
 
+/**
+ * Google interdit l'accès automatique à ces liens : ceux que la synchro relevait avant décembre 2026 sont encore
+ * en base, mais ne s'affichent plus et ne comptent plus.
+ */
+const GOOGLE_NEWS_LINK = /^https?:\/\/news\.google\.com\//i;
+
+/** Article d'une source de la liste blanche, avec un lien direct vers le journal. */
+export function isDisplayablePress(article: { source: string; url: string }): boolean {
+  return isQualityPressSource(article.source) && !GOOGLE_NEWS_LINK.test(article.url);
+}
+
 function stem(word: string): string {
   if (word.startsWith("bless")) return "bless";
   if (word.startsWith("transfer")) return "transfert";
@@ -156,18 +164,14 @@ export function titlesAreSimilar(a: string, b: string): boolean {
   return false;
 }
 
-/** Les plus récents d'abord, sources de la liste blanche, sans deux titres trop proches et sans sujets exclus. */
-export function pickDistinctPress<T extends { title: string; source: string }>(
-  articles: readonly T[],
-  limit: number,
-): T[] {
+/** Articles affichables, dans l'ordre reçu, sans deux titres trop proches et sans sujets exclus. */
+export function pickDistinctPress<T extends { title: string; source: string; url: string }>(articles: readonly T[]): T[] {
   const picked: T[] = [];
   for (const article of articles) {
-    if (!isQualityPressSource(article.source)) continue;
+    if (!isDisplayablePress(article)) continue;
     if (isExcludedPressTitle(article.title)) continue;
     if (picked.some((kept) => titlesAreSimilar(kept.title, article.title))) continue;
     picked.push(article);
-    if (picked.length >= limit) break;
   }
   return picked;
 }

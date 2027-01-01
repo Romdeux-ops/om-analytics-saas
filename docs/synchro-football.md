@@ -4,7 +4,7 @@
 
 - `football_snapshots` : calendrier et classement affichés, avec l'heure de synchro (`synced_at`) ;
 - `matches` : date, horaire provisoire, report, score. Les matchs absents et les clubs inconnus sont créés ;
-- les points des pronostics, les statistiques de l'effectif, les entraîneurs, le modèle et les actus.
+- les points des pronostics, les statistiques de l'effectif, les entraîneurs et le modèle.
 
 ## Règles des matchs
 
@@ -83,6 +83,34 @@ n'est pas touchée. Le modèle ne lit pas cette table.
 - Les [conditions de Disney](https://disneytermsofuse.com/english/), qui couvrent ESPN (version américaine, mise à jour le
   24/05/2024), réservent l'usage à un cadre personnel et non commercial, et interdisent l'extraction automatisée et la
   constitution d'une base de données. La version applicable en France reste à vérifier. L'archivage est directement concerné.
+
+## Les actus de la Une
+
+Un workflow séparé (`sync-news.yml`, toutes les 6 heures) lit le flux RSS de La Provence et enregistre dans `news_items` le
+titre, le lien et la date des articles qui parlent de l'équipe première. Ni extrait ni photo. Si le flux est en panne, il
+échoue et la base garde les articles connus.
+
+- **Anciens liens Google News** : encore en base, ils ne sont ni affichés, ni comptés, ni supprimés (`isDisplayablePress`).
+- **Purge** : un article de plus de 14 jours est supprimé, sauf s'il fait partie des cinq plus récents.
+- **Nos propres actus** ne sont pas enregistrées. Le site les écrit à l'affichage depuis les matchs, la course à l'Europe et
+  le journal du modèle (`frontend/src/lib/home/own-news.ts`). Les lignes `auto` de `news_items` ne sont plus lues.
+- **Ordre** : l'avant-match ou le dernier résultat, la presse de la semaine, nos autres actus, puis la presse de moins de
+  trois semaines. Cinq au plus ; sans rien à dire, la rubrique disparaît (`front-page.ts`).
+
+| Nos actus | Condition |
+| :--- | :--- |
+| Avant-match | Prochain match dans moins de 4 jours |
+| Résultat | Dernier match fini depuis moins de 7 jours |
+| Série | 4 matchs sans défaite, 3 victoires de suite ou 3 matchs sans victoire |
+| Course à l'Europe | Une projection publiée, et une place ni acquise ni perdue |
+| Modèle | Au moins un match dont la prédiction était écrite avant le coup d'envoi ; le bilan à partir de trois |
+| Domicile / extérieur | Trois matchs de Ligue 1 de chaque côté, et un écart |
+
+Les quatre dernières s'effacent 28 jours après le dernier match. Tant que le résultat d'un match terminé n'est pas arrivé,
+seul l'avant-match suivant peut paraître.
+
+Contrôles : `bun run press:check` et, depuis `frontend/`, `bun run scripts/check-front-page.ts`. En développement,
+`/apercu/une` montre la rubrique avec une à cinq actus et toutes les vignettes.
 
 ## Déclenchement
 

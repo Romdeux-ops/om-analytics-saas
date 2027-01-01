@@ -1,59 +1,77 @@
 import { unstable_cache } from "next/cache";
-import { getLatestNewsItems, getNewsItemsByKind, pickDistinctPress, type NewsItemRecord } from "@om/db";
+import {
+  getMatchesByExternalIds,
+  getNewsItemsByKind,
+  getPreMatchPredictions,
+  pickDistinctPress,
+  type NewsItemRecord,
+} from "@om/db";
 import { getDb } from "@/src/lib/db";
-import { getArticleImage } from "@/src/lib/data/article-image";
-import type { NewsItem } from "@/src/lib/types/news";
+import { getAllOmFixtures } from "@/src/lib/data/calendar";
+import { getEuropaStandings, getLigue1Standings } from "@/src/lib/data/competitions";
+import { getEuropeRace } from "@/src/lib/data/europe-race";
+import { FOOTBALL_CACHE_TAG } from "@/src/lib/data/football";
+import { MATCHES_CACHE_TAG } from "@/src/lib/data/matches";
+import { composeFrontPage } from "@/src/lib/home/front-page";
+import { buildOwnNews, type OwnNewsData, type OwnNewsSet } from "@/src/lib/home/own-news";
+import { modelSideOf } from "@/src/lib/predictions/duel";
+import type { NewsItem, PressNews } from "@/src/lib/types/news";
 
 /** Invalidé à la demande par POST /api/revalidate/football après chaque synchro. */
 export const NEWS_CACHE_TAG = "news";
 
-const loadNews = unstable_cache(
-  async (): Promise<{ articles: NewsItemRecord[]; auto: NewsItemRecord | null }> => {
+const loadPress = unstable_cache(
+  async (): Promise<PressNews[]> => {
     try {
-      const db = getDb();
-      const [articles, [auto]] = await Promise.all([
-        getNewsItemsByKind(db, "article"),
-        getLatestNewsItems(db, 1, "auto"),
-      ]);
-      return { articles, auto: auto ?? null };
+      return pickDistinctPress(await getNewsItemsByKind(getDb(), "article")).map(toPressNews);
     } catch (error) {
       console.error("[news] Lecture de news_items impossible.", error);
-      return { articles: [], auto: null };
+      return [];
     }
   },
-  ["news-items"],
+  ["press-news"],
   { revalidate: 300, tags: [NEWS_CACHE_TAG] },
 );
 
-function toNewsItem(row: NewsItemRecord): NewsItem {
-  return {
-    id: row.id,
-    title: row.title,
-    excerpt: row.excerpt ?? undefined,
-    category: row.category,
-    publishedAt: row.publishedAt,
-    imageUrl: row.imageUrl ?? undefined,
-    url: row.url,
-    source: row.source,
-    isAuto: row.kind === "auto",
-  };
+function toPressNews({ id, title, category, publishedAt, url, source }: NewsItemRecord): PressNews {
+  return { kind: "press", id, title, category, publishedAt, url, source };
 }
 
-/**
- * Actus du menu. L'actu générée (résultat / avant-match), quand il y en a une, passe en tête.
- * Le reste ne vient que de la presse de la liste blanche, sans deux titres trop proches.
- * S'il n'y en a pas assez, on en montre moins, sans compléter avec d'autres sites.
- * Les articles de qualité déjà en base restent éligibles même s'ils datent.
- */
-export async function getLatestNews(limit = 5): Promise<NewsItem[]> {
-  const { articles, auto } = await loadNews();
-  const press = pickDistinctPress(articles, auto ? limit - 1 : limit);
-  const rows = auto ? [auto, ...press] : press;
-  return Promise.all(
-    rows.map(async (row) => {
-      const item = toNewsItem(row);
-      if (item.isAuto || item.imageUrl) return item;
-      return { ...item, imageUrl: (await getArticleImage(item.url)) ?? undefined };
-    }),
-  );
+/** Page et prédiction d'avant-match des matchs indiqués. Illisibles : les actus renvoient au calendrier, sans le modèle. */
+const loadMatches = unstable_cache(
+  async (externalIds: string[]): Promise<OwnNewsData["matches"]> => {
+    try {
+      const db = getDb();
+      const matches = await getMatchesByExternalIds(db, externalIds);
+      const entries = new Map((await getPreMatchPredictions(db, matches.map((m) => m.id))).map((e) => [e.matchId, e]));
+      return Object.fromEntries(
+        matches.flatMap((match) => {
+          const side = modelSideOf(match, entries);
+          return match.external_id ? [[match.external_id, { id: match.id, pick: side.status === "pick" ? side : null }]] : [];
+        }),
+      );
+    } catch (error) {
+      console.error("[news] Lecture des matchs impossible.", error);
+      return {};
+    }
+  },
+  ["own-news-matches"],
+  { revalidate: 300, tags: [FOOTBALL_CACHE_TAG, MATCHES_CACHE_TAG] },
+);
+
+export async function getOwnNews(): Promise<OwnNewsSet> {
+  const [fixtures, ligue1, europa, race] = await Promise.all([
+    getAllOmFixtures(),
+    getLigue1Standings(),
+    getEuropaStandings(),
+    getEuropeRace(),
+  ]);
+  const matches = await loadMatches(fixtures.flatMap((f) => f.externalId ?? []));
+  return buildOwnNews({ fixtures, standings: { ligue1, europa }, race, matches });
+}
+
+/** La rubrique d'actualité de la Une : la presse, complétée par nos propres actus. Vide si rien n'est à dire. */
+export async function getFrontPageNews(): Promise<NewsItem[]> {
+  const [press, own] = await Promise.all([loadPress(), getOwnNews()]);
+  return composeFrontPage(press, own);
 }

@@ -1,6 +1,6 @@
-import { and, desc, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
+import { desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { createDb } from "../client";
-import { isQualityPressSource, isExcludedPressTitle } from "../news-quality";
+import { isDisplayablePress, isExcludedPressTitle, isQualityPressSource } from "../news-quality";
 import { newsItems, type NewsItemCategory, type NewsItemKind } from "../schema";
 
 export interface NewsItemRecord {
@@ -11,7 +11,6 @@ export interface NewsItemRecord {
   url: string;
   source: string;
   category: NewsItemCategory;
-  imageUrl: string | null;
   /** ISO 8601 */
   publishedAt: string;
 }
@@ -19,22 +18,8 @@ export interface NewsItemRecord {
 type Db = ReturnType<typeof createDb>;
 
 function toRecord(row: typeof newsItems.$inferSelect): NewsItemRecord {
-  const { createdAt: _createdAt, ...rest } = row;
+  const { createdAt: _createdAt, imageUrl: _imageUrl, ...rest } = row;
   return { ...rest, publishedAt: row.publishedAt.toISOString() };
-}
-
-export async function getLatestNewsItems(
-  db: Db,
-  limit = 5,
-  kind?: NewsItemKind,
-): Promise<NewsItemRecord[]> {
-  const rows = await db
-    .select()
-    .from(newsItems)
-    .where(kind ? eq(newsItems.kind, kind) : undefined)
-    .orderBy(desc(newsItems.publishedAt))
-    .limit(limit);
-  return rows.map(toRecord);
 }
 
 /** Tous les articles d'un type, du plus récent au plus ancien. */
@@ -65,23 +50,9 @@ export async function upsertNewsItems(db: Db, items: NewsItemRecord[]): Promise<
         excerpt: sql`excluded.excerpt`,
         url: sql`excluded.url`,
         category: sql`excluded.category`,
-        imageUrl: sql`excluded.image_url`,
         publishedAt: sql`excluded.published_at`,
       },
     });
-}
-
-/** Remplace l'ensemble des actus générées (les avant-matchs devenus obsolètes disparaissent). */
-export async function replaceAutoNewsItems(db: Db, items: NewsItemRecord[]): Promise<void> {
-  const ids = items.map((item) => item.id);
-  await db
-    .delete(newsItems)
-    .where(
-      ids.length > 0
-        ? and(eq(newsItems.kind, "auto"), notInArray(newsItems.id, ids))
-        : eq(newsItems.kind, "auto"),
-    );
-  await upsertNewsItems(db, items);
 }
 
 async function deleteNewsByIds(db: Db, ids: string[]): Promise<number> {
@@ -119,7 +90,8 @@ export async function deleteExcludedPressArticles(db: Db): Promise<number> {
 
 /**
  * Supprime les articles de presse plus anciens que `olderThan`, en conservant
- * au moins `minRemaining` articles de qualité (les plus récents), même datés.
+ * au moins `minRemaining` articles affichables (les plus récents), même datés.
+ * Les anciens liens Google News, jamais affichés, ne sont ni comptés ni supprimés.
  */
 export async function pruneStalePressArticles(
   db: Db,
@@ -127,12 +99,12 @@ export async function pruneStalePressArticles(
   minRemaining: number,
 ): Promise<number> {
   const rows = await db
-    .select({ id: newsItems.id, source: newsItems.source, publishedAt: newsItems.publishedAt })
+    .select({ id: newsItems.id, source: newsItems.source, url: newsItems.url, publishedAt: newsItems.publishedAt })
     .from(newsItems)
     .where(eq(newsItems.kind, "article"))
     .orderBy(desc(newsItems.publishedAt));
-  const quality = rows.filter((row) => isQualityPressSource(row.source));
-  const staleIds = quality
+  const staleIds = rows
+    .filter(isDisplayablePress)
     .slice(minRemaining)
     .filter((row) => row.publishedAt < olderThan)
     .map((row) => row.id);

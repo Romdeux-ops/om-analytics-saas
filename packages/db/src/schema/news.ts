@@ -2,7 +2,7 @@ import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 export type NewsItemCategory = "mercato" | "match" | "club" | "blessure";
 
-/** article = presse (RSS) ; auto = actu générée depuis football_snapshots. */
+/** article = presse (RSS) ; auto = ancienne actu générée par la synchro : le site les écrit désormais lui-même. */
 export type NewsItemKind = "article" | "auto";
 
 export const newsItems = pgTable(
@@ -11,6 +11,7 @@ export const newsItems = pgTable(
     id: text("id").primaryKey(),
     kind: text("kind").$type<NewsItemKind>().notNull(),
     title: text("title").notNull(),
+    /** N'est plus rempli ni affiché, comme `image_url` : seuls le titre et le lien des articles sont repris. */
     excerpt: text("excerpt"),
     url: text("url").notNull(),
     source: text("source").notNull(),
